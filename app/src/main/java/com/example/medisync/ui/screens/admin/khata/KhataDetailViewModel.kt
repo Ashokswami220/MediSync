@@ -52,7 +52,7 @@ class KhataDetailViewModel(
                 .flatMapLatest { profile ->
                     _customer.value = profile
                     if (profile != null) {
-                        khataRepository.getEntriesForUser(profile.uid, profile.previousUids)
+                        khataRepository.getEntriesForUser(profile.uid)
                     } else {
                         flowOf(emptyList())
                     }
@@ -105,8 +105,7 @@ class KhataDetailViewModel(
         if (activeUid.isBlank()) return
         viewModelScope.launch {
             val result = khataRepository.deleteEntry(
-                activeUserUid = activeUid,
-                entryOwnerUid = entry.ownerUid.ifBlank { activeUid },
+                userUid = activeUid,
                 entryId = entry.id
             )
             result.onSuccess {

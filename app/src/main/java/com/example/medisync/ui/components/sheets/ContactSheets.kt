@@ -62,9 +62,9 @@ import coil.compose.AsyncImage
 import com.example.medisync.R
 import com.example.medisync.model.ContactModel
 import com.example.medisync.utils.CloudinaryHelper
+import com.example.medisync.utils.FirestoreIdGenerator
 import com.example.medisync.utils.GlobalToastManager
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -135,8 +135,7 @@ fun HeadingSheet(
                     if (title.isNotBlank()) {
                         if (isAdd) {
                             val newHeading = ContactModel(
-                                id = UUID.randomUUID()
-                                    .toString(),
+                                id = FirestoreIdGenerator.contactId("heading", title),
                                 name = title,
                                 headingItem = true,
                                 category = "Doctor"
@@ -481,8 +480,7 @@ fun ExtraContactSheet(
                     if (name.isNotBlank() && phone.length == 10) {
                         if (isAdd) {
                             val newContact = ContactModel(
-                                id = UUID.randomUUID()
-                                    .toString(),
+                                id = FirestoreIdGenerator.contactId("support", name),
                                 name = name,
                                 role = "Support",
                                 experience = "",
@@ -658,8 +656,7 @@ fun DoctorSheet(
                     if (name.isNotBlank() && phone.length == 10) {
                         if (isAdd) {
                             val newContact = ContactModel(
-                                id = UUID.randomUUID()
-                                    .toString(),
+                                id = FirestoreIdGenerator.contactId("doctor", name),
                                 name = name,
                                 role = role,
                                 experience = experience,

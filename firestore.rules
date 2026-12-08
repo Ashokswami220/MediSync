@@ -7,28 +7,27 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return request.auth.uid == userId;
+    function verifiedPhone() {
+      return ('phone_number' in request.auth.token && request.auth.token.phone_number != null)
+        ? request.auth.token.phone_number
+        : '';
+    }
+
+    function isPhoneOwner(userId) {
+      return isAuthenticated() && verifiedPhone() != '' && verifiedPhone() == userId;
+    }
+
+    function isAdminAtPhone(phoneId) {
+      let userPath = /databases/$(database)/documents/users/$(phoneId);
+      return exists(userPath)
+        && get(userPath).data.get('role', 'USER') == 'ADMIN';
     }
 
     function isAdmin() {
-      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
-      return exists(userPath) && get(userPath).data.get('role', 'USER') == 'ADMIN';
-    }
-
-    function isPlaceholderDoc(data) {
-      return data.get('isPlaceholder', false) == true || data.get('placeholder', false) == true;
-    }
-
-    function matchesVerifiedPhone(storedPhone) {
-      return 'phone_number' in request.auth.token
-        && request.auth.token.phone_number != null
-        && storedPhone is string
-        && storedPhone.size() > 0
-        && (
-          storedPhone == request.auth.token.phone_number ||
-          ('+91' + storedPhone) == request.auth.token.phone_number
-        );
+      let phoneId = verifiedPhone();
+      return isAuthenticated()
+        && phoneId != ''
+        && isAdminAtPhone(phoneId);
     }
 
     function isZeroKhata(data) {
@@ -39,112 +38,54 @@ service cloud.firestore {
       );
     }
 
-    function matchesPlaceholderDoc(newData, placeholder) {
-      let newKhata = newData.get('khata', {});
-      let oldKhata = placeholder.get('khata', {});
-      return isPlaceholderDoc(placeholder)
-        && matchesVerifiedPhone(placeholder.get('phoneNumber', ''))
-        && newKhata.get('currentBalance', 0) == oldKhata.get('currentBalance', 0)
-        && newKhata.get('totalDebit', 0) == oldKhata.get('totalDebit', 0)
-        && newKhata.get('totalCredit', 0) == oldKhata.get('totalCredit', 0);
-    }
-
-    function matchesPlaceholderById(newData, placeholderId) {
-      let placeholderPath = /databases/$(database)/documents/users/$(placeholderId);
-      return exists(placeholderPath)
-        && matchesPlaceholderDoc(newData, get(placeholderPath).data);
-    }
-
-    function matchesPlaceholderKhata(newData) {
-      let prevUids = newData.get('previousUids', []);
-      return prevUids is list
-        && prevUids.size() == 1
-        && matchesPlaceholderById(newData, prevUids[0]);
-    }
-
-    function userHasPreviousUid(uidToCheck) {
-      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
-      return exists(userPath)
-        && uidToCheck in get(userPath).data.get('previousUids', []);
-    }
-
-    // USERS COLLECTION (Unified Patient + Khata Profile)
+    // USERS COLLECTION — Custom Document ID = normalized E.164 phone number (e.g. "+919999900001")
     match /users/{userId} {
-      // Authenticated users can read profiles (needed for admin lists & member display)
+      // Authenticated users can read profiles
       allow read: if isAuthenticated();
 
-      // Users can create their own non-ADMIN profile with either zero Khata
-      // OR the exact Khata balances carried over from their verified-phone placeholder
-      allow create: if isAuthenticated()
-        && isOwner(userId)
+      // New self-registering user can create their own phone-keyed profile (non-ADMIN, zero Khata)
+      allow create: if isPhoneOwner(userId)
         && request.resource.data.get('role', 'USER') != 'ADMIN'
-        && (
-          isZeroKhata(request.resource.data) ||
-          matchesPlaceholderKhata(request.resource.data)
-        );
+        && isZeroKhata(request.resource.data);
 
-      // Users can update their own profile, but CANNOT escalate role or alter khata
-      allow update: if isAuthenticated()
-        && isOwner(userId)
+      // Owner can update their own profile (including activating a pre-registered placeholder
+      // by setting isPlaceholder = false, authUid, fcmToken), but CANNOT alter role or khata
+      allow update: if isPhoneOwner(userId)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'khata']);
 
-      // Allow verified-phone owner to mark their placeholder profile as claimed
-      allow update: if isAuthenticated()
-        && isPlaceholderDoc(resource.data)
-        && matchesVerifiedPhone(resource.data.get('phoneNumber', ''))
-        && request.resource.data.get('claimedByUid', '') == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimedByUid']);
-
-      // Users can delete their own profile or their claimed verified-phone placeholder
-      allow delete: if isAuthenticated() && (
-        isOwner(userId) ||
-        (isPlaceholderDoc(resource.data) && matchesVerifiedPhone(resource.data.get('phoneNumber', '')))
-      );
+      // Owner can delete their own profile
+      allow delete: if isPhoneOwner(userId);
 
       // Admins have full read/write access
-      allow write: if isAuthenticated() && isAdmin();
+      allow write: if isAdmin();
 
-      // KHATA LEDGER ENTRIES SUBCOLLECTION (Admin-only)
+      // KHATA LEDGER ENTRIES SUBCOLLECTION — Custom IDs like "20261209_002510_DEBIT_500_k8m"
       match /khata_entries/{entryId} {
-        allow read, write: if isAuthenticated() && isAdmin();
+        allow read, write: if isAdmin();
       }
     }
 
-    // UPLOADED DOCUMENTS COLLECTION
+    // UPLOADED DOCUMENTS COLLECTION — Custom IDs like "919876543210_CBC_Report_20261209_002510_x7k"
     match /uploaded_documents/{docId} {
-      // Users can read and delete documents linked to their UID, verified phone, or claimed placeholder UIDs
-      allow read, delete: if isAuthenticated() && (
-        resource.data.get('linkedUserUid', '') == request.auth.uid ||
-        matchesVerifiedPhone(resource.data.get('linkedUserPhone', '')) ||
-        userHasPreviousUid(resource.data.get('linkedUserUid', ''))
+      // Users can read and delete documents linked to their verified phone ID
+      allow read, delete: if isAuthenticated() && verifiedPhone() != '' && (
+        resource.data.get('linkedUserUid', '') == verifiedPhone() ||
+        resource.data.get('linkedUserPhone', '') == verifiedPhone()
       );
 
-      // Allow newly-registered user to re-link pre-uploaded documents to their real UID during placeholder claim
-      allow update: if isAuthenticated()
-        && (
-          matchesVerifiedPhone(resource.data.get('linkedUserPhone', '')) ||
-          userHasPreviousUid(resource.data.get('linkedUserUid', ''))
-        )
-        && request.resource.data.get('linkedUserUid', '') == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['linkedUserUid', 'linkedUser']);
-
-      // Admins can read, create, update, delete all documents
-      allow read, write: if isAuthenticated() && isAdmin();
+      // Admins have full read/write access
+      allow read, write: if isAdmin();
     }
 
-    // CONFIG COLLECTION
+    // CONFIG COLLECTION (config/appConfig)
     match /config/{configId} {
-      // Anyone can read config
       allow read: if true;
-      // Admins can write config
-      allow write: if isAuthenticated() && isAdmin();
+      allow write: if isAdmin();
     }
 
-    // SYSTEM COLLECTION
+    // SYSTEM COLLECTION (system/stats)
     match /system/{docId} {
-      allow read: if isAuthenticated();
-      // Allow authenticated users to increment stats
-      allow write: if isAuthenticated();
+      allow read, write: if isAuthenticated();
     }
   }
 }

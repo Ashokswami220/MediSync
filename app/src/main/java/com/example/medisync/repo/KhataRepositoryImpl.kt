@@ -3,9 +3,9 @@ package com.example.medisync.repo
 import com.example.medisync.model.KhataEntry
 import com.example.medisync.model.KhataEntryType
 import com.example.medisync.model.KhataSummary
+import com.example.medisync.utils.FirestoreIdGenerator
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -19,54 +19,32 @@ class KhataRepositoryImpl(
 
     private val usersCollection = firestore.collection("users")
 
-    override fun getEntriesForUser(
-        userUid: String,
-        previousUids: List<String>
-    ): Flow<List<KhataEntry>> = callbackFlow {
-        val allUids = (listOf(userUid) + previousUids).filter { it.isNotBlank() }.distinct()
-        if (allUids.isEmpty()) {
+    override fun getEntriesForUser(userUid: String): Flow<List<KhataEntry>> = callbackFlow {
+        if (userUid.isBlank()) {
             trySend(emptyList())
             close()
             return@callbackFlow
         }
 
-        val perUidEntries = mutableMapOf<String, List<KhataEntry>>()
-        val listeners = mutableListOf<ListenerRegistration>()
-
-        fun emitMerged() {
-            val merged = perUidEntries.values
-                .flatten()
-                .sortedByDescending { it.timestamp }
-            trySend(merged)
-        }
-
-        allUids.forEach { uid ->
-            val listener = usersCollection.document(uid)
-                .collection("khata_entries")
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        if (uid == userUid) {
-                            close(error)
-                        }
-                        return@addSnapshotListener
-                    }
-                    if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
-                            doc.toObject(KhataEntry::class.java)?.copy(
-                                id = doc.id,
-                                ownerUid = uid
-                            )
-                        }
-                        perUidEntries[uid] = list
-                        emitMerged()
-                    }
+        val listener = usersCollection.document(userUid)
+            .collection("khata_entries")
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                    return@addSnapshotListener
                 }
-            listeners.add(listener)
-        }
+                if (snapshot != null) {
+                    val entries = snapshot.documents.mapNotNull { doc ->
+                        doc.toObject(KhataEntry::class.java)?.copy(
+                            id = doc.id,
+                            ownerUid = userUid
+                        )
+                    }.sortedByDescending { it.timestamp }
+                    trySend(entries)
+                }
+            }
 
-        awaitClose {
-            listeners.forEach { it.remove() }
-        }
+        awaitClose { listener.remove() }
     }
 
     override suspend fun addEntry(
@@ -83,7 +61,8 @@ class KhataRepositoryImpl(
 
         return try {
             val userRef = usersCollection.document(userUid)
-            val entryRef = userRef.collection("khata_entries").document()
+            val customEntryId = FirestoreIdGenerator.khataEntryId(type, amount, timestamp)
+            val entryRef = userRef.collection("khata_entries").document(customEntryId)
             val adminUid = auth.currentUser?.uid.orEmpty()
             val adminPhone = auth.currentUser?.phoneNumber.orEmpty()
 
@@ -138,18 +117,15 @@ class KhataRepositoryImpl(
     }
 
     override suspend fun deleteEntry(
-        activeUserUid: String,
-        entryOwnerUid: String,
+        userUid: String,
         entryId: String
     ): Result<Unit> {
         return try {
-            val activeUserRef = usersCollection.document(activeUserUid)
-            val entryRef = usersCollection.document(entryOwnerUid)
-                .collection("khata_entries")
-                .document(entryId)
+            val userRef = usersCollection.document(userUid)
+            val entryRef = userRef.collection("khata_entries").document(entryId)
 
             firestore.runTransaction { transaction ->
-                val userSnap = transaction.get(activeUserRef)
+                val userSnap = transaction.get(userRef)
                 val entrySnap = transaction.get(entryRef)
                 if (!entrySnap.exists()) return@runTransaction
 
@@ -179,7 +155,7 @@ class KhataRepositoryImpl(
                 )
 
                 transaction.delete(entryRef)
-                transaction.update(activeUserRef, "khata", updatedSummary)
+                transaction.update(userRef, "khata", updatedSummary)
             }.await()
 
             Result.success(Unit)

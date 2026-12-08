@@ -2,6 +2,7 @@ package com.example.medisync.repo
 
 import android.app.Activity
 import android.util.Log
+import com.example.medisync.utils.FirestoreIdGenerator
 import com.google.firebase.FirebaseException
 import com.google.firebase.FirebaseTooManyRequestsException
 import com.google.firebase.auth.AuthCredential
@@ -22,19 +23,17 @@ class AuthRepositoryImpl(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
 ) : AuthRepository {
 
-    override val currentUser: Flow<FirebaseUser?> = callbackFlow {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            trySend(firebaseAuth.currentUser)
-        }
-        auth.addAuthStateListener(listener)
-        awaitClose { auth.removeAuthStateListener(listener) }
-    }
-
     override fun getCurrentUserSync(): FirebaseUser? {
         return auth.currentUser
     }
 
     override fun getCurrentUserUid(): String? {
+        val user = auth.currentUser ?: return null
+        val phone = user.phoneNumber.orEmpty()
+        return FirestoreIdGenerator.userDocId(phone) ?: user.uid
+    }
+
+    override fun getCurrentFirebaseAuthUid(): String? {
         return auth.currentUser?.uid
     }
 

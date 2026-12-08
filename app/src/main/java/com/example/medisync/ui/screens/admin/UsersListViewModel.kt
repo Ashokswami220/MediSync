@@ -25,7 +25,6 @@ data class UserAdminModel(
     val timestamp: Long = 0L,
     val avatarUrl: String = "",
     val phoneNumber: String = "",
-    val email: String = "",
     val isPreRegistered: Boolean = false
 )
 
@@ -89,7 +88,6 @@ class UserListViewModel(
                             timestamp = latestDoc?.uploadedAt ?: profile.accountCreatedTime,
                             avatarUrl = profile.avatarUrl,
                             phoneNumber = profile.phoneNumber,
-                            email = profile.email,
                             isPreRegistered = profile.isPlaceholder
                         )
                     }
@@ -167,10 +165,8 @@ class UserListViewModel(
                     return@launch
                 }
 
-                val placeholderUid = java.util.UUID.randomUUID()
-                    .toString()
                 val profile = com.example.medisync.model.UserProfile(
-                    uid = placeholderUid,
+                    uid = normalizedPhone,
                     firstName = firstName,
                     lastName = lastName,
                     phoneNumber = normalizedPhone,
@@ -213,7 +209,7 @@ class UserListViewModel(
                     } else {
                         toCreate.add(
                             com.example.medisync.model.UserProfile(
-                                uid = java.util.UUID.randomUUID().toString(),
+                                uid = contact.phoneE164,
                                 firstName = contact.firstName.trim(),
                                 lastName = contact.lastName.trim(),
                                 phoneNumber = contact.phoneE164,

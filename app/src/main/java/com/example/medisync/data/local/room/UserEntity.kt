@@ -11,6 +11,7 @@ import com.example.medisync.model.UserRole
 @Entity(tableName = "users")
 data class UserEntity(
     @PrimaryKey val uid: String,
+    val authUid: String = "",
     val firstName: String,
     val lastName: String,
     val email: String,
@@ -36,6 +37,7 @@ data class UserEntity(
     fun toUserProfile(): UserProfile {
         return UserProfile(
             uid = uid,
+            authUid = authUid,
             firstName = firstName,
             lastName = lastName,
             email = email,
@@ -68,6 +70,7 @@ data class UserEntity(
         fun fromUserProfile(profile: UserProfile): UserEntity {
             return UserEntity(
                 uid = profile.uid,
+                authUid = profile.authUid,
                 firstName = profile.firstName,
                 lastName = profile.lastName,
                 email = profile.email,

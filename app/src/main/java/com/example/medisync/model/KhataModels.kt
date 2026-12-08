@@ -10,8 +10,7 @@ enum class KhataEntryType {
 enum class PaymentMode(val label: String) {
     CASH("Cash"),
     UPI("UPI"),
-    OTHER("Other"),
-    NONE("")
+    OTHER("Other")
 }
 
 /**

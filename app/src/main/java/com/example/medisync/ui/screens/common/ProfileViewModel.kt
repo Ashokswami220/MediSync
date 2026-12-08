@@ -57,9 +57,9 @@ class ProfileViewModel(
         profileJob?.cancel()
         profileJob = viewModelScope.launch {
             try {
-                val currentUser = authRepo.getCurrentUserSync()
-                if (currentUser != null) {
-                    userRepo.getUserProfile(currentUser.uid)
+                val userDocId = authRepo.getCurrentUserUid()
+                if (!userDocId.isNullOrBlank()) {
+                    userRepo.getUserProfile(userDocId)
                         .collect { profile ->
                             if (profile != null) {
                                 hasLoadedProfileOnce = true
@@ -90,14 +90,13 @@ class ProfileViewModel(
         viewModelScope.launch {
             _updateState.value = ProfileUpdateState.Saving
             try {
-                val currentUser = authRepo.getCurrentUserSync()
-                if (currentUser != null) {
+                val userDocId = authRepo.getCurrentUserUid()
+                if (!userDocId.isNullOrBlank()) {
                     val updates = mapOf(
                         "firstName" to firstName,
-                        "lastName" to lastName,
-                        "phoneNumber" to phoneNumber
+                        "lastName" to lastName
                     )
-                    val result = userRepo.updateUserProfile(currentUser.uid, updates)
+                    val result = userRepo.updateUserProfile(userDocId, updates)
                     if (result.isSuccess) {
                         _updateState.value = ProfileUpdateState.Success
                         loadProfile() // Reload latest
@@ -123,15 +122,14 @@ class ProfileViewModel(
         viewModelScope.launch {
             isSelfDeleting = true
             try {
-                val user = authRepo.getCurrentUserSync()
-                val uid = user?.uid
-                if (uid != null) {
-                    val docResult = documentRepo.clearDataForUsers(listOf(uid))
+                val userDocId = authRepo.getCurrentUserUid()
+                if (!userDocId.isNullOrBlank()) {
+                    val docResult = documentRepo.clearDataForUsers(listOf(userDocId))
                     if (docResult.isFailure) throw docResult.exceptionOrNull() ?: Exception(
                         "Failed to clear documents"
                     )
 
-                    val userResult = userRepo.deleteUsers(listOf(uid))
+                    val userResult = userRepo.deleteUsers(listOf(userDocId))
                     if (userResult.isFailure) throw userResult.exceptionOrNull() ?: Exception(
                         "Failed to delete user profile"
                     )
@@ -157,9 +155,9 @@ class ProfileViewModel(
     fun deleteData(onResult: (Boolean, String) -> Unit) {
         viewModelScope.launch {
             try {
-                val uid = authRepo.getCurrentUserSync()?.uid
-                if (uid != null) {
-                    documentRepo.clearDataForUsers(listOf(uid))
+                val userDocId = authRepo.getCurrentUserUid()
+                if (!userDocId.isNullOrBlank()) {
+                    documentRepo.clearDataForUsers(listOf(userDocId))
                     val updates = mapOf(
                         "members" to emptyList<String>(),
                         "bloodType" to "",
@@ -170,7 +168,7 @@ class ProfileViewModel(
                         "bloodSugarLastUpdated" to 0L,
                         "documents" to emptyList<String>()
                     )
-                    userRepo.updateUserProfile(uid, updates)
+                    userRepo.updateUserProfile(userDocId, updates)
                 }
                 onResult(true, "Data cleared successfully")
             } catch (e: Exception) {

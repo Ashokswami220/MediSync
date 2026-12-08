@@ -331,17 +331,12 @@ fun UserProfileHeader(
                     }
                 )
 
-                // Phone Number
+                // Phone Number (read-only custom document ID)
                 ProfileDetailRow(
                     icon = Icons.Default.Phone,
                     text = PhoneNumberUtils.formatForDisplay(profile.phoneNumber)
                         .ifEmpty { "No phone number" },
-                    onEditClick = {
-                        onEditClick(
-                            "phoneNumber",
-                            PhoneNumberUtils.extractTenDigits(profile.phoneNumber)
-                        )
-                    }
+                    onEditClick = null
                 )
 
                 // Khata Balance Row (tappable to open Khata ledger)

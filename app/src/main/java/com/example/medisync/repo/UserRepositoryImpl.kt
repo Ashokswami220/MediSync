@@ -5,7 +5,7 @@ import com.example.medisync.data.local.room.MediSyncDatabase
 import com.example.medisync.data.local.room.UserDao
 import com.example.medisync.data.local.room.UserEntity
 import com.example.medisync.model.UserProfile
-import com.example.medisync.utils.PhoneNumberUtils
+import com.example.medisync.utils.FirestoreIdGenerator
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -24,10 +24,16 @@ class UserRepositoryImpl(
 
     override suspend fun createUserProfile(userProfile: UserProfile): Result<Unit> {
         return try {
-            usersCollection.document(userProfile.uid)
-                .set(userProfile)
+            val docId = FirestoreIdGenerator.userDocId(userProfile.phoneNumber)
+                ?: userProfile.uid
+            val normalizedProfile = userProfile.copy(
+                uid = docId,
+                phoneNumber = docId
+            )
+            usersCollection.document(docId)
+                .set(normalizedProfile)
                 .await()
-            userDao.insertUsers(listOf(UserEntity.fromUserProfile(userProfile)))
+            userDao.insertUsers(listOf(UserEntity.fromUserProfile(normalizedProfile)))
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -37,8 +43,13 @@ class UserRepositoryImpl(
     override suspend fun createUserProfilesBatch(userProfiles: List<UserProfile>): Result<Unit> {
         if (userProfiles.isEmpty()) return Result.success(Unit)
         return try {
+            val normalizedProfiles = userProfiles.map { profile ->
+                val docId = FirestoreIdGenerator.userDocId(profile.phoneNumber) ?: profile.uid
+                profile.copy(uid = docId, phoneNumber = docId)
+            }.distinctBy { it.uid }
+
             // Firestore WriteBatch limit is 500 operations; chunk safely at 400
-            userProfiles.chunked(400).forEach { chunk ->
+            normalizedProfiles.chunked(400).forEach { chunk ->
                 val batch = firestore.batch()
                 chunk.forEach { profile ->
                     batch.set(usersCollection.document(profile.uid), profile)
@@ -46,7 +57,7 @@ class UserRepositoryImpl(
                 batch.commit().await()
             }
             db.withTransaction {
-                userDao.insertUsers(userProfiles.map { UserEntity.fromUserProfile(it) })
+                userDao.insertUsers(normalizedProfiles.map { UserEntity.fromUserProfile(it) })
             }
             Result.success(Unit)
         } catch (e: Exception) {
@@ -55,6 +66,11 @@ class UserRepositoryImpl(
     }
 
     override fun getUserProfile(uid: String): Flow<UserProfile?> = callbackFlow {
+        if (uid.isBlank()) {
+            trySend(null)
+            close()
+            return@callbackFlow
+        }
         val listenerRegistration = usersCollection.document(uid)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -75,6 +91,7 @@ class UserRepositoryImpl(
     }
 
     override suspend fun getUserProfileSync(uid: String): Result<UserProfile?> {
+        if (uid.isBlank()) return Result.success(null)
         return try {
             val snapshot = usersCollection.document(uid)
                 .get()
@@ -173,175 +190,26 @@ class UserRepositoryImpl(
     }
 
     override suspend fun checkUserExists(phone: String): Boolean {
-        return findUserByPhone(phone) != null
+        val docId = FirestoreIdGenerator.userDocId(phone) ?: return false
+        return try {
+            usersCollection.document(docId).get().await().exists()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     override suspend fun findUserByPhone(phone: String): UserProfile? {
+        val docId = FirestoreIdGenerator.userDocId(phone) ?: return null
         return try {
-            val variants = PhoneNumberUtils.lookupVariants(phone)
-            if (variants.isEmpty()) return null
-
-            val query = usersCollection
-                .whereIn("phoneNumber", variants)
-                .get()
-                .await()
-
-            // Prefer active registered user over placeholder; ignore already-claimed stale placeholders
-            var fallbackPlaceholder: UserProfile? = null
-            for (doc in query.documents) {
-                val isPlaceholder =
-                    doc.getBoolean("isPlaceholder") ?: doc.getBoolean("placeholder") ?: false
-                val claimedByUid = doc.getString("claimedByUid")
-                val profile = doc.toObject(UserProfile::class.java)
-                    ?.copy(uid = doc.id, isPlaceholder = isPlaceholder) ?: continue
-
-                if (!isPlaceholder) {
-                    return profile
-                }
-
-                val isClaimerAlive = if (!claimedByUid.isNullOrBlank()) {
-                    try {
-                        usersCollection.document(claimedByUid).get().await().exists()
-                    } catch (_: Exception) {
-                        false
-                    }
-                } else {
-                    false
-                }
-
-                if (!isClaimerAlive && fallbackPlaceholder == null) {
-                    fallbackPlaceholder = profile
-                }
-            }
-            fallbackPlaceholder
+            val snapshot = usersCollection.document(docId).get().await()
+            if (!snapshot.exists()) return null
+            val isPlaceholder =
+                snapshot.getBoolean("isPlaceholder") ?: snapshot.getBoolean("placeholder") ?: false
+            snapshot.toObject(UserProfile::class.java)
+                ?.copy(uid = snapshot.id, isPlaceholder = isPlaceholder)
         } catch (e: Exception) {
             android.util.Log.e("MediSync", "findUserByPhone FAILED for: '$phone'", e)
             null
-        }
-    }
-
-    override suspend fun findPlaceholder(phone: String): UserProfile? {
-        return try {
-            val variants = PhoneNumberUtils.lookupVariants(phone)
-            if (variants.isEmpty()) return null
-
-            android.util.Log.d("MediSync", "findPlaceholder searching variants: $variants")
-
-            val phoneQuery = usersCollection
-                .whereIn("phoneNumber", variants)
-                .get()
-                .await()
-
-            for (doc in phoneQuery.documents) {
-                val isPlaceholder =
-                    doc.getBoolean("isPlaceholder") ?: doc.getBoolean("placeholder") ?: false
-                val claimedByUid = doc.getString("claimedByUid")
-                if (isPlaceholder) {
-                    val isClaimerAlive = if (!claimedByUid.isNullOrBlank()) {
-                        try {
-                            usersCollection.document(claimedByUid).get().await().exists()
-                        } catch (_: Exception) {
-                            false
-                        }
-                    } else {
-                        false
-                    }
-
-                    if (!isClaimerAlive) {
-                        android.util.Log.d("MediSync", "Matched placeholder ${doc.id}")
-                        return doc.toObject(UserProfile::class.java)
-                            ?.copy(uid = doc.id, isPlaceholder = true)
-                    }
-                }
-            }
-            null
-        } catch (e: Exception) {
-            android.util.Log.e("MediSync", "findPlaceholder FAILED for: '$phone'", e)
-            null
-        }
-    }
-
-    override suspend fun claimPlaceholder(
-        placeholderUid: String,
-        realUserUid: String,
-        realUserName: String,
-        verifiedPhoneE164: String
-    ): Result<Unit> {
-        return try {
-            android.util.Log.d(
-                "MediSync", "Claiming placeholder $placeholderUid -> $realUserUid ($realUserName)"
-            )
-
-            // 1. Mark placeholder as claimed
-            try {
-                usersCollection.document(placeholderUid)
-                    .update("claimedByUid", realUserUid)
-                    .await()
-            } catch (e: Exception) {
-                android.util.Log.w("MediSync", "Could not mark claimedByUid: ${e.message}")
-            }
-
-            // 2. Re-link documents belonging to placeholderUid or verifiedPhoneE164
-            val docsToUpdate = linkedMapOf<String, com.google.firebase.firestore.DocumentReference>()
-
-            try {
-                val byUid = firestore.collection("uploaded_documents")
-                    .whereEqualTo("linkedUserUid", placeholderUid)
-                    .get()
-                    .await()
-                byUid.documents.forEach { docsToUpdate[it.id] = it.reference }
-            } catch (e: Exception) {
-                android.util.Log.w("MediSync", "Query docs by placeholderUid failed: ${e.message}")
-            }
-
-            if (verifiedPhoneE164.isNotBlank()) {
-                val variants = PhoneNumberUtils.lookupVariants(verifiedPhoneE164)
-                if (variants.isNotEmpty()) {
-                    try {
-                        val byPhone = firestore.collection("uploaded_documents")
-                            .whereIn("linkedUserPhone", variants)
-                            .get()
-                            .await()
-                        byPhone.documents
-                            .filter { it.getString("linkedUserUid") != realUserUid }
-                            .forEach { docsToUpdate[it.id] = it.reference }
-                    } catch (e: Exception) {
-                        android.util.Log.w("MediSync", "Query docs by phone failed: ${e.message}")
-                    }
-                }
-            }
-
-            if (docsToUpdate.isNotEmpty()) {
-                val batch = firestore.batch()
-                docsToUpdate.values.forEach { ref ->
-                    batch.update(
-                        ref,
-                        mapOf(
-                            "linkedUserUid" to realUserUid,
-                            "linkedUser" to realUserName
-                        )
-                    )
-                }
-                batch.commit().await()
-                android.util.Log.d("MediSync", "Transferred ${docsToUpdate.size} documents")
-            }
-
-            // 3. Delete placeholder parent doc (subcollection khata_entries stays intact for merged history)
-            try {
-                usersCollection.document(placeholderUid)
-                    .delete()
-                    .await()
-                db.withTransaction { userDao.deleteUsersByUids(listOf(placeholderUid)) }
-            } catch (deleteEx: Exception) {
-                android.util.Log.w(
-                    "MediSync", "Could not delete placeholder doc: ${deleteEx.message}"
-                )
-            }
-
-            Result.success(Unit)
-        } catch (e: Exception) {
-            android.util.Log.e("MediSync", "claimPlaceholder FAILED", e)
-            Result.failure(e)
         }
     }
 }

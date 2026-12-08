@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 class AdminKhataViewModel(
     private val userRepository: UserRepository,
@@ -100,9 +99,8 @@ class AdminKhataViewModel(
                     return@launch
                 }
 
-                val newUid = UUID.randomUUID().toString()
                 val newProfile = UserProfile(
-                    uid = newUid,
+                    uid = normalizedPhone,
                     firstName = firstName.trim(),
                     lastName = lastName.trim(),
                     phoneNumber = normalizedPhone,
@@ -114,7 +112,7 @@ class AdminKhataViewModel(
                 val result = userRepository.createUserProfile(newProfile)
                 _isCreatingCustomer.value = false
                 if (result.isSuccess) {
-                    onResult(newUid, "Customer added to Khata")
+                    onResult(normalizedPhone, "Customer added to Khata")
                 } else {
                     onResult(
                         null,
@@ -159,7 +157,7 @@ class AdminKhataViewModel(
                     } else {
                         toCreate.add(
                             UserProfile(
-                                uid = UUID.randomUUID().toString(),
+                                uid = contact.phoneE164,
                                 firstName = contact.firstName.trim(),
                                 lastName = contact.lastName.trim(),
                                 phoneNumber = contact.phoneE164,

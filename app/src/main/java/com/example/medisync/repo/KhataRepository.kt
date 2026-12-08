@@ -6,12 +6,13 @@ import kotlinx.coroutines.flow.Flow
 
 interface KhataRepository {
     /**
-     * Observes all Khata ledger entries for a user across their active UID and any claimed placeholder UIDs.
+     * Observes all Khata ledger entries for a user at users/{phoneId}/khata_entries.
      */
-    fun getEntriesForUser(userUid: String, previousUids: List<String> = emptyList()): Flow<List<KhataEntry>>
+    fun getEntriesForUser(userUid: String): Flow<List<KhataEntry>>
 
     /**
-     * Atomically records a DEBIT (debt) or CREDIT (received) entry and updates users/{userUid}.khata.
+     * Atomically records a DEBIT (debt) or CREDIT (received) entry with a custom readable ID
+     * and updates users/{phoneId}.khata.
      */
     suspend fun addEntry(
         userUid: String,
@@ -23,11 +24,10 @@ interface KhataRepository {
     ): Result<KhataEntry>
 
     /**
-     * Atomically deletes a ledger entry and recalculates users/{activeUserUid}.khata totals.
+     * Atomically deletes a ledger entry and recalculates users/{phoneId}.khata totals.
      */
     suspend fun deleteEntry(
-        activeUserUid: String,
-        entryOwnerUid: String,
+        userUid: String,
         entryId: String
     ): Result<Unit>
 

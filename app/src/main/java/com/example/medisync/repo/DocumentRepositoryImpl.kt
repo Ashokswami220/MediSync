@@ -2,6 +2,7 @@ package com.example.medisync.repo
 
 import com.cloudinary.android.MediaManager.get
 import com.example.medisync.model.DocumentMetadata
+import com.example.medisync.utils.FirestoreIdGenerator
 import com.example.medisync.utils.PhoneNumberUtils
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
@@ -34,14 +35,19 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
     ): Result<Unit> {
         return try {
             val now = System.currentTimeMillis()
-            val normalizedPhone = PhoneNumberUtils.normalizeToE164(linkedUserPhone) ?: linkedUserPhone
-            val docRef = firestore.collection("uploaded_documents").document()
+            val normalizedPhone = PhoneNumberUtils.normalizeToE164(linkedUserPhone)
+                ?: PhoneNumberUtils.normalizeToE164(linkedUserUid)
+                ?: linkedUserPhone
+            val resolvedUserId = normalizedPhone.ifBlank { linkedUserUid }
+            val customDocId = FirestoreIdGenerator.documentId(resolvedUserId, documentName, now)
+            val docRef = firestore.collection("uploaded_documents").document(customDocId)
+
             val documentData = DocumentMetadata(
                 id = docRef.id,
                 documentName = documentName,
                 fileUrl = fileUrl,
                 linkedUser = linkedUser,
-                linkedUserUid = linkedUserUid,
+                linkedUserUid = resolvedUserId,
                 linkedUserPhone = normalizedPhone,
                 linkedMember = linkedMember,
                 uploadedAt = now,
@@ -52,11 +58,11 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
 
             docRef.set(documentData).await()
 
-            // Sync embedded reports sub-model on unified users/{uid} (best-effort)
-            if (linkedUserUid.isNotBlank()) {
+            // Sync embedded reports sub-model on unified users/{phoneId} (best-effort)
+            if (resolvedUserId.isNotBlank()) {
                 try {
                     firestore.collection("users")
-                        .document(linkedUserUid)
+                        .document(resolvedUserId)
                         .update(
                             mapOf(
                                 "reports.totalCount" to FieldValue.increment(1),
@@ -82,15 +88,8 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
 
         if (userUid != null) {
             try {
-                val userDoc = firestore.collection("users")
-                    .document(userUid)
-                    .get()
-                    .await()
-                val previousUids = (userDoc.get("previousUids") as? List<*>)
-                    ?.filterIsInstance<String>() ?: emptyList()
-                val userPhone = userDoc.getString("phoneNumber") ?: ""
-                val allUids = (listOf(userUid) + previousUids).distinct().take(10)
-                val phoneVariants = PhoneNumberUtils.lookupVariants(userPhone).take(10)
+                val normalizedId = PhoneNumberUtils.normalizeToE164(userUid) ?: userUid
+                val lookupIds = listOf(userUid, normalizedId).filter { it.isNotBlank() }.distinct()
 
                 var docsByUid: List<DocumentMetadata> = emptyList()
                 var docsByPhone: List<DocumentMetadata> = emptyList()
@@ -103,7 +102,7 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
                 }
 
                 val uidListener = firestore.collection("uploaded_documents")
-                    .whereIn("linkedUserUid", allUids)
+                    .whereIn("linkedUserUid", lookupIds)
                     .addSnapshotListener { snapshot, error ->
                         if (error != null) {
                             close(error)
@@ -118,14 +117,11 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
                     }
                 listeners.add(uidListener)
 
-                if (phoneVariants.isNotEmpty()) {
+                if (normalizedId.startsWith("+")) {
                     val phoneListener = firestore.collection("uploaded_documents")
-                        .whereIn("linkedUserPhone", phoneVariants)
+                        .whereEqualTo("linkedUserPhone", normalizedId)
                         .addSnapshotListener { snapshot, error ->
-                            if (error != null) {
-                                // Ignore secondary phone listener errors so primary UID stream stays alive
-                                return@addSnapshotListener
-                            }
+                            if (error != null) return@addSnapshotListener
                             if (snapshot != null) {
                                 docsByPhone = snapshot.documents.mapNotNull { doc ->
                                     doc.toObject(DocumentMetadata::class.java)?.copy(id = doc.id)

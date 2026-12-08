@@ -70,7 +70,6 @@ dependencies {
     implementation(libs.firebase.analytics)
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
-    implementation("com.google.firebase:firebase-functions")
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.android.play:integrity:1.4.0")
     implementation("androidx.browser:browser:1.8.0")
@@ -102,9 +101,6 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
-
-    // Graphics Shapes (for morphing animation)
-    implementation("androidx.graphics:graphics-shapes:1.0.0-rc01")
 
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

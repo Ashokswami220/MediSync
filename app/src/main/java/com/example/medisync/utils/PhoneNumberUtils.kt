@@ -47,11 +47,6 @@ object PhoneNumberUtils {
         }
     }
 
-    fun isValidIndianTenDigit(raw: String): Boolean {
-        val digits = extractTenDigits(raw)
-        return digits.length == 10 && digits.all { it.isDigit() }
-    }
-
     /**
      * Formats canonical or raw phone numbers nicely for display, e.g. "+91 98765 43210".
      */

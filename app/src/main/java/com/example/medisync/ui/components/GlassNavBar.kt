@@ -98,8 +98,6 @@ fun GlassNavBar(
             NavItem(Routes.USER_REPORTS, Icons.Default.Assessment, "Reports"),
             NavItem(Routes.SETTINGS, Icons.Default.Settings, "Settings")
         )
-
-        else -> emptyList()
     }
 
     if (items.isEmpty()) return

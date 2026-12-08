@@ -3,7 +3,8 @@ package com.example.medisync.model
 import com.google.firebase.firestore.PropertyName
 
 data class UserProfile(
-    val uid: String = "",
+    val uid: String = "", // Custom Firestore Document ID = canonical E.164 phone (e.g. "+919876543210")
+    val authUid: String = "", // Firebase Auth UID stored once user signs in via OTP
     val firstName: String = "",
     val lastName: String = "",
     val phoneNumber: String = "",

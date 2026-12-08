@@ -23,14 +23,14 @@ sealed interface PhoneAuthEvent {
 }
 
 interface AuthRepository {
-    /** Flow of the current authenticated user. Null if not logged in. */
-    val currentUser: Flow<FirebaseUser?>
-
     /** Returns the current user synchronously. */
     fun getCurrentUserSync(): FirebaseUser?
 
-    /** Returns the current user's UID, or null if not logged in. */
+    /** Returns the current user's custom Firestore Document ID (canonical E.164 phone), or null if not logged in. */
     fun getCurrentUserUid(): String?
+
+    /** Returns the raw Firebase Auth UID, or null if not logged in. */
+    fun getCurrentFirebaseAuthUid(): String?
 
     /** Starts Firebase Phone Number verification and emits OTP / auto-verification events. */
     fun verifyPhoneNumber(

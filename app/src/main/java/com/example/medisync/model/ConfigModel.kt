@@ -1,10 +1,9 @@
 package com.example.medisync.model
 
-import java.util.UUID
+import com.example.medisync.utils.FirestoreIdGenerator
 
 data class ContactModel(
-    val id: String = UUID.randomUUID()
-        .toString(),
+    val id: String = FirestoreIdGenerator.contactId("contact", "item"),
     val name: String = "",
     val role: String = "Doctor",
     val experience: String = "",

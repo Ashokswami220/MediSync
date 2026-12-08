@@ -8,7 +8,6 @@
     <string name="medisync_sponsored_badge" translatable="false">Sponsored</string>
     <string name="add">Add</string>
     <string name="add_contact">Add Contact</string>
-    <string name="add_extra_contact">Add Extra Contact</string>
     <string name="add_member">Add Member</string>
     <string name="any_emergency" translatable="false">Any Emergency</string>
     <string name="app_language">App Language</string>
@@ -52,7 +51,6 @@
     <string name="done">Done</string>
     <string name="download_or_view_original">Download or View Original</string>
     <string name="edit">Edit</string>
-    <string name="edit_contact">Edit Contact</string>
     <string name="edit_contacts">Edit Contacts</string>
     <string name="edit_profile">Edit Profile</string>
     <string name="english">English</string>
@@ -69,7 +67,6 @@
     <string name="filter">Filter</string>
     <string name="first_name">First Name</string>
     <string name="full_screen">Full Screen</string>
-    <string name="g">G</string>
     <string name="github">GitHub</string>
     <string name="go">Go</string>
     <string name="go_to">Go to</string>
@@ -96,7 +93,6 @@
     <string name="no_reports">No reports</string>
     <string name="no_users_found">No users found</string>
     <string name="notifications">Notifications</string>
-    <string name="doctor">Doctor</string>
     <string name="doctors">Doctors</string>
     <string name="phone_number">Phone Number</string>
     <string name="pill">Pill</string>
@@ -166,7 +162,6 @@
     <string name="delete_data_subtitle">If you proceed with the deletion of your data, all your synced medical reports, history, and preferences will be permanently wiped. This action cannot be undone.</string>
     <string name="clear_reports_subtitle">This will remove downloaded reports from your device to free up space. Your reports will NOT be deleted from the database and you can view them again anytime.</string>
     <string name="clear_downloaded_reports">Clear Downloaded Reports</string>
-    <string name="clear_downloaded_reports_subtitle">Remove all downloaded reports from device</string>
 
     <!-- Phone OTP Auth -->
     <string name="verify_otp">Verify\nOTP</string>
@@ -200,9 +195,7 @@
     <string name="no_khata_customers_yet">No Khata customers found</string>
     <string name="tap_plus_to_add_khata_customer">Tap + to add a customer from contacts or existing patients</string>
     <string name="add_khata_customer">Add Customer to Khata</string>
-    <string name="new_customer_contacts_or_manual">New Customer (Contacts / Manual)</string>
     <string name="new_customer_unified_hint">Pre-registers the user for both Khata &amp; medical reports</string>
-    <string name="select_existing_patient">Select Existing Patient</string>
     <string name="select_existing_patient_hint">Start Khata for a user already in MediSync</string>
     <string name="add_customer">Add Customer</string>
     <string name="you_will_get">You Will Get</string>

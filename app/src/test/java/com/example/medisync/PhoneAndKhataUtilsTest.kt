@@ -1,9 +1,11 @@
 package com.example.medisync
 
 import com.example.medisync.model.KhataEntryType
+import com.example.medisync.utils.FirestoreIdGenerator
 import com.example.medisync.utils.PhoneNumberUtils
 import com.example.medisync.utils.WhatsAppHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,6 +41,23 @@ class PhoneAndKhataUtilsTest {
         val variants = PhoneNumberUtils.lookupVariants("+919876543210")
         assertTrue(variants.contains("+919876543210"))
         assertTrue(variants.contains("9876543210"))
+    }
+
+    @Test
+    fun firestoreIdGenerator_producesReadableSafeCustomIds() {
+        assertEquals("+919876543210", FirestoreIdGenerator.userDocId("98765 43210"))
+
+        val khataId = FirestoreIdGenerator.khataEntryId(KhataEntryType.DEBIT, 500.0, 1733684710000L)
+        assertTrue(khataId.contains("_DEBIT_500_"))
+        assertFalse(khataId.contains("/"))
+
+        val docId = FirestoreIdGenerator.documentId("+919876543210", "Blood / CBC Report!", 1733684710000L)
+        assertTrue(docId.startsWith("919876543210_Blood_CBC_Report_"))
+        assertFalse(docId.contains("/"))
+
+        val contactId = FirestoreIdGenerator.contactId("Doctor", "Dr. Sharma", 1733684710000L)
+        assertTrue(contactId.startsWith("doctor_dr_sharma_"))
+        assertFalse(contactId.contains("/"))
     }
 
     @Test

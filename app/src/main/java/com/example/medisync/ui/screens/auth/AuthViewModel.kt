@@ -10,6 +10,7 @@ import com.example.medisync.model.UserRole
 import com.example.medisync.repo.AuthRepository
 import com.example.medisync.repo.PhoneAuthEvent
 import com.example.medisync.repo.UserRepository
+import com.example.medisync.utils.FirestoreIdGenerator
 import com.example.medisync.utils.PhoneNumberUtils
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.PhoneAuthCredential
@@ -204,29 +205,47 @@ class AuthViewModel(
 
     private suspend fun handleAuthenticatedUser(user: FirebaseUser, fromInitialCheck: Boolean) {
         try {
-            val verifiedPhone = PhoneNumberUtils.normalizeToE164(user.phoneNumber ?: "")
-                ?: user.phoneNumber.orEmpty()
+            val phoneId = FirestoreIdGenerator.userDocId(user.phoneNumber ?: "")
+            if (phoneId.isNullOrBlank()) {
+                _authState.value = AuthState.Error("Verified phone number not found.")
+                return
+            }
 
-            val result = userRepo.getUserProfileSync(user.uid)
+            // Custom Document ID = canonical phone number (users/+91XXXXXXXXXX)
+            val result = userRepo.getUserProfileSync(phoneId)
             val existingProfile = result.getOrNull()
 
             if (existingProfile != null) {
-                if (existingProfile.firstName.isBlank()) {
-                    _otpSession.value = null
-                    _authState.value = AuthState.NeedsInfo
-                    return
-                }
-
-                val updates = mutableMapOf<String, Any>()
-                if (verifiedPhone.isNotBlank() && existingProfile.phoneNumber != verifiedPhone) {
-                    updates["phoneNumber"] = verifiedPhone
-                }
                 val fcmToken = fetchFcmToken()
+                val updates = mutableMapOf<String, Any>()
+
+                if (existingProfile.isPlaceholder) {
+                    // Pre-registered by Doctor: activate the exact same document in place (zero-prompt!)
+                    updates["isPlaceholder"] = false
+                }
+                if (existingProfile.authUid != user.uid) {
+                    updates["authUid"] = user.uid
+                }
                 if (fcmToken.isNotBlank() && existingProfile.fcmToken != fcmToken) {
                     updates["fcmToken"] = fcmToken
                 }
+
                 if (updates.isNotEmpty()) {
-                    userRepo.updateUserProfile(user.uid, updates)
+                    val updateRes = userRepo.updateUserProfile(phoneId, updates)
+                    if (updateRes.isFailure) {
+                        _authState.value = AuthState.Error(
+                            updateRes.exceptionOrNull()?.localizedMessage
+                                ?: "Failed to activate profile."
+                        )
+                        return
+                    }
+                }
+
+                // If non-placeholder user somehow has blank first name, ask for name
+                if (!existingProfile.isPlaceholder && existingProfile.firstName.isBlank()) {
+                    _otpSession.value = null
+                    _authState.value = AuthState.NeedsInfo
+                    return
                 }
 
                 settingsManager.setUserRole(existingProfile.role.name)
@@ -236,67 +255,7 @@ class AuthViewModel(
                 return
             }
 
-            // No profile at user.uid yet. Check for pre-registered placeholder by verified phone.
-            val placeholder = if (verifiedPhone.isNotBlank()) {
-                userRepo.findPlaceholder(verifiedPhone)
-            } else {
-                null
-            }
-
-            if (placeholder != null) {
-                // Zero-prompt silent auto-claim: carry over name, members, memberVitals, vitals, khata & reports!
-                Log.d("MediSync", "Auto-claiming placeholder ${placeholder.uid} for ${user.uid}")
-                val fullName = "${placeholder.firstName} ${placeholder.lastName}".trim()
-                    .ifBlank { "User" }
-                val fcmToken = fetchFcmToken()
-
-                val claimedProfile = UserProfile(
-                    uid = user.uid,
-                    firstName = placeholder.firstName.ifBlank { "User" },
-                    lastName = placeholder.lastName,
-                    phoneNumber = verifiedPhone.ifBlank { placeholder.phoneNumber },
-                    role = UserRole.USER,
-                    bloodType = placeholder.bloodType,
-                    bloodPressure = placeholder.bloodPressure,
-                    bloodSugar = placeholder.bloodSugar,
-                    bloodTypeLastUpdated = placeholder.bloodTypeLastUpdated,
-                    bloodPressureLastUpdated = placeholder.bloodPressureLastUpdated,
-                    bloodSugarLastUpdated = placeholder.bloodSugarLastUpdated,
-                    members = placeholder.members,
-                    memberVitals = placeholder.memberVitals,
-                    documents = placeholder.documents,
-                    khata = placeholder.khata,
-                    reports = placeholder.reports,
-                    previousUids = listOf(placeholder.uid),
-                    fcmToken = fcmToken
-                )
-
-                // 1. Create real profile FIRST while placeholder still exists (so Firestore rules verify khata)
-                val createResult = userRepo.createUserProfile(claimedProfile)
-                if (createResult.isFailure) {
-                    _authState.value = AuthState.Error(
-                        createResult.exceptionOrNull()?.localizedMessage
-                            ?: "Failed to activate your pre-registered profile."
-                    )
-                    return
-                }
-
-                // 2. Re-link documents & clean up placeholder doc
-                userRepo.claimPlaceholder(
-                    placeholderUid = placeholder.uid,
-                    realUserUid = user.uid,
-                    realUserName = fullName,
-                    verifiedPhoneE164 = verifiedPhone
-                )
-
-                settingsManager.setUserRole(UserRole.USER.name)
-                settingsManager.setHasCompletedProfile(true)
-                _otpSession.value = null
-                _authState.value = AuthState.Success
-                return
-            }
-
-            // If checking on cold start and user had completed profile previously, admin deleted their account
+            // On cold start, if user previously completed profile and doc is now gone, admin deleted it
             if (fromInitialCheck) {
                 val hasCompleted = settingsManager.hasCompletedProfileFlow.first()
                 if (hasCompleted) {
@@ -331,63 +290,46 @@ class AuthViewModel(
                     return@launch
                 }
 
-                val verifiedPhone = PhoneNumberUtils.normalizeToE164(currentUser.phoneNumber ?: "")
-                    ?: currentUser.phoneNumber.orEmpty()
-                val fcmToken = fetchFcmToken()
-
-                // Double-check placeholder just in case one was added right before saving
-                val placeholder = if (verifiedPhone.isNotBlank()) {
-                    userRepo.findPlaceholder(verifiedPhone)
-                } else null
-
-                val newProfile = if (placeholder != null) {
-                    UserProfile(
-                        uid = currentUser.uid,
-                        firstName = cleanFirst,
-                        lastName = cleanLast,
-                        phoneNumber = verifiedPhone,
-                        role = UserRole.USER,
-                        bloodType = placeholder.bloodType,
-                        bloodPressure = placeholder.bloodPressure,
-                        bloodSugar = placeholder.bloodSugar,
-                        bloodTypeLastUpdated = placeholder.bloodTypeLastUpdated,
-                        bloodPressureLastUpdated = placeholder.bloodPressureLastUpdated,
-                        bloodSugarLastUpdated = placeholder.bloodSugarLastUpdated,
-                        members = placeholder.members,
-                        memberVitals = placeholder.memberVitals,
-                        documents = placeholder.documents,
-                        khata = placeholder.khata,
-                        reports = placeholder.reports,
-                        previousUids = listOf(placeholder.uid),
-                        fcmToken = fcmToken
-                    )
-                } else {
-                    UserProfile(
-                        uid = currentUser.uid,
-                        firstName = cleanFirst,
-                        lastName = cleanLast,
-                        phoneNumber = verifiedPhone,
-                        role = UserRole.USER,
-                        fcmToken = fcmToken
-                    )
+                val phoneId = FirestoreIdGenerator.userDocId(currentUser.phoneNumber ?: "")
+                if (phoneId.isNullOrBlank()) {
+                    _authState.value = AuthState.Error("Verified phone number not found.")
+                    return@launch
                 }
 
-                val result = userRepo.createUserProfile(newProfile)
-                if (result.isSuccess) {
-                    if (placeholder != null) {
-                        userRepo.claimPlaceholder(
-                            placeholderUid = placeholder.uid,
-                            realUserUid = currentUser.uid,
-                            realUserName = "$cleanFirst $cleanLast".trim(),
-                            verifiedPhoneE164 = verifiedPhone
-                        )
-                    }
-                    settingsManager.setUserRole(UserRole.USER.name)
+                val fcmToken = fetchFcmToken()
+
+                // If doctor pre-registered this phone just now, activate in-place; else create at users/{phoneId}
+                val existing = userRepo.getUserProfileSync(phoneId).getOrNull()
+                val saveResult = if (existing != null) {
+                    val updates = mutableMapOf<String, Any>(
+                        "firstName" to cleanFirst,
+                        "lastName" to cleanLast,
+                        "isPlaceholder" to false,
+                        "authUid" to currentUser.uid
+                    )
+                    if (fcmToken.isNotBlank()) updates["fcmToken"] = fcmToken
+                    userRepo.updateUserProfile(phoneId, updates)
+                } else {
+                    val newProfile = UserProfile(
+                        uid = phoneId,
+                        authUid = currentUser.uid,
+                        firstName = cleanFirst,
+                        lastName = cleanLast,
+                        phoneNumber = phoneId,
+                        role = UserRole.USER,
+                        isPlaceholder = false,
+                        fcmToken = fcmToken
+                    )
+                    userRepo.createUserProfile(newProfile)
+                }
+
+                if (saveResult.isSuccess) {
+                    settingsManager.setUserRole(existing?.role?.name ?: UserRole.USER.name)
                     settingsManager.setHasCompletedProfile(true)
                     _authState.value = AuthState.Success
                 } else {
                     _authState.value = AuthState.Error(
-                        result.exceptionOrNull()?.localizedMessage ?: "Failed to save profile."
+                        saveResult.exceptionOrNull()?.localizedMessage ?: "Failed to save profile."
                     )
                 }
             } catch (e: Exception) {
