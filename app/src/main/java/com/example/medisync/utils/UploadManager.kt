@@ -48,7 +48,8 @@ object UploadManager : KoinComponent {
         docName: String,
         userName: String,
         userUid: String,
-        memberName: String
+        memberName: String,
+        userPhone: String = ""
     ) {
         if (_uploadStatus.value.state == UploadState.UPLOADING) {
             return
@@ -145,21 +146,29 @@ object UploadManager : KoinComponent {
                                 val publicId = resultData?.get("public_id") as? String ?: ""
                                 val resourceType =
                                     resultData?.get("resource_type") as? String ?: "image"
-                                val uploaderEmail =
-                                    FirebaseAuth.getInstance().currentUser?.email
+                                val uploaderPhone =
+                                    FirebaseAuth.getInstance().currentUser?.phoneNumber
                                         ?: ""
 
                                 scope.launch {
                                     try {
+                                        val profile =
+                                            userRepository.getUserProfileSync(userUid)
+                                                .getOrNull()
+                                        val resolvedUserPhone = userPhone.ifBlank {
+                                            profile?.phoneNumber.orEmpty()
+                                        }
+
                                         repository.saveDocumentMetadata(
                                             documentName = docName,
                                             fileUrl = fileUrl,
                                             linkedUser = userName,
                                             linkedUserUid = userUid,
+                                            linkedUserPhone = resolvedUserPhone,
                                             linkedMember = memberName,
                                             publicId = publicId,
                                             resourceType = resourceType,
-                                            uploaderEmail = uploaderEmail
+                                            uploaderPhone = uploaderPhone
                                         )
                                             .onSuccess {
                                                 _uploadStatus.value =
@@ -167,9 +176,6 @@ object UploadManager : KoinComponent {
                                                         state = UploadState.SUCCESS
                                                     )
                                                 // Trigger Push Notification
-                                                val profile =
-                                                    userRepository.getUserProfileSync(userUid)
-                                                        .getOrNull()
                                                 val fcmToken = profile?.fcmToken
                                                 if (!fcmToken.isNullOrEmpty()) {
                                                     NotificationService.triggerPushNotification(

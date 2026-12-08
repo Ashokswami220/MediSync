@@ -77,7 +77,8 @@ fun AnimatedVisibilityScope.UserSelectionDialog(
     var searchQuery by remember { mutableStateOf("") }
     val filteredUsers = users.filter {
         val fullName = "${it.firstName} ${it.lastName}"
-        fullName.contains(searchQuery, ignoreCase = true)
+        fullName.contains(searchQuery, ignoreCase = true) ||
+                it.phoneNumber.contains(searchQuery, ignoreCase = true)
     }
 
     Box(

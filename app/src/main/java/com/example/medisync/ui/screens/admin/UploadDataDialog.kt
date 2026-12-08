@@ -258,7 +258,8 @@ fun AnimatedVisibilityScope.UploadDataDialog(
                             docName = finalDocName,
                             userName = userName,
                             userUid = userUid,
-                            memberName = memberName
+                            memberName = memberName,
+                            userPhone = selectedUser?.phoneNumber ?: ""
                         )
 
                         onDismiss()

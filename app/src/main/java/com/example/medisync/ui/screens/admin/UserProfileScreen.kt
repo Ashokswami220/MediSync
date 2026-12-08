@@ -21,13 +21,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Bloodtype
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
@@ -76,6 +76,8 @@ import com.example.medisync.ui.components.UserAvatar
 import com.example.medisync.ui.components.sheets.AddMemberBottomSheet
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.HapticHelper
+import com.example.medisync.utils.PhoneNumberUtils
+import com.example.medisync.utils.WhatsAppHelper
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,6 +85,7 @@ import org.koin.androidx.compose.koinViewModel
 fun UserProfileScreen(
     userUid: String,
     onBackClick: () -> Unit,
+    onOpenKhata: (String) -> Unit = {},
     viewModel: AdminUserProfileViewModel = koinViewModel()
 ) {
     val colorScheme = MaterialTheme.colorScheme
@@ -141,6 +144,16 @@ fun UserProfileScreen(
                 GlobalToastManager.showToast(message = msg)
                 showEditSheet = false
             }
+        } else if (field == "phoneNumber") {
+            val normalized = PhoneNumberUtils.normalizeToE164(value)
+            if (normalized == null) {
+                GlobalToastManager.showToast(message = "Please enter a valid 10-digit phone number")
+            } else {
+                viewModel.updateUserField(userUid, field, normalized) { _, msg ->
+                    GlobalToastManager.showToast(message = msg)
+                    showEditSheet = false
+                }
+            }
         } else {
             viewModel.updateUserField(userUid, field, value) { _, msg ->
                 GlobalToastManager.showToast(message = msg)
@@ -196,7 +209,8 @@ fun UserProfileScreen(
                         editField = field
                         editValue = value
                         showEditSheet = true
-                    }
+                    },
+                    onOpenKhata = { onOpenKhata(profile.uid) }
                 )
             }
 
@@ -273,7 +287,8 @@ fun UserProfileScreen(
 @Composable
 fun UserProfileHeader(
     profile: UserProfile,
-    onEditClick: (String, String) -> Unit
+    onEditClick: (String, String) -> Unit,
+    onOpenKhata: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
 
@@ -316,19 +331,55 @@ fun UserProfileHeader(
                     }
                 )
 
-                // Number
+                // Phone Number
                 ProfileDetailRow(
                     icon = Icons.Default.Phone,
-                    text = profile.phoneNumber.ifEmpty { "No phone number" },
-                    onEditClick = { onEditClick("phoneNumber", profile.phoneNumber) }
+                    text = PhoneNumberUtils.formatForDisplay(profile.phoneNumber)
+                        .ifEmpty { "No phone number" },
+                    onEditClick = {
+                        onEditClick(
+                            "phoneNumber",
+                            PhoneNumberUtils.extractTenDigits(profile.phoneNumber)
+                        )
+                    }
                 )
 
-                // Email
-                ProfileDetailRow(
-                    icon = Icons.Default.Email,
-                    text = profile.email.ifEmpty { "No email provided" },
-                    onEditClick = null
-                )
+                // Khata Balance Row (tappable to open Khata ledger)
+                val balance = profile.khata.currentBalance
+                val balanceText = when {
+                    balance > 0.0 -> "${WhatsAppHelper.formatRupees(balance)} Due"
+                    balance < 0.0 -> "${WhatsAppHelper.formatRupees(balance)} Advance"
+                    else -> "₹0 Settled"
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onOpenKhata() }
+                        .padding(vertical = 2.dp)
+                ) {
+                    Icon(
+                        Icons.Default.AccountBalanceWallet,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = colorScheme.secondary
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Khata: $balanceText",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (balance > 0.0) colorScheme.error else colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = stringResource(R.string.open_khata),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.secondary
+                    )
+                }
             }
         }
     }

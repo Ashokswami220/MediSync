@@ -149,16 +149,21 @@ class UserListViewModel(
     fun createPlaceholderUser(
         firstName: String,
         lastName: String,
-        contactMethod: String, // "phone" or "email"
-        contactValue: String,
+        phoneNumber: String,
         onResult: (Boolean, String) -> Unit
     ) {
         viewModelScope.launch {
             try {
+                val normalizedPhone = com.example.medisync.utils.PhoneNumberUtils.normalizeToE164(phoneNumber)
+                if (normalizedPhone == null) {
+                    onResult(false, "Please enter a valid 10-digit phone number")
+                    return@launch
+                }
+
                 // Check if user already exists
-                val exists = userRepository.checkUserExists(contactValue)
+                val exists = userRepository.checkUserExists(normalizedPhone)
                 if (exists) {
-                    onResult(false, "This user already exists")
+                    onResult(false, "A user with this phone number already exists")
                     return@launch
                 }
 
@@ -168,19 +173,77 @@ class UserListViewModel(
                     uid = placeholderUid,
                     firstName = firstName,
                     lastName = lastName,
-                    phoneNumber = if (contactMethod == "phone") contactValue else "",
-                    email = if (contactMethod == "email") contactValue else "",
+                    phoneNumber = normalizedPhone,
                     role = UserRole.USER,
                     isPlaceholder = true
                 )
 
                 val result = userRepository.createUserProfile(profile)
                 if (result.isSuccess) {
-                    onResult(true, "Placeholder user created")
+                    onResult(true, "Pre-registered user created")
                 } else {
                     onResult(false, result.exceptionOrNull()?.message ?: "Failed to create user")
                 }
             } catch (e: Exception) {
+                onResult(false, e.message ?: "An error occurred")
+            }
+        }
+    }
+
+    fun createPlaceholderUsersBatch(
+        contacts: List<com.example.medisync.ui.components.sheets.SelectedPhoneContact>,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        if (contacts.isEmpty()) return
+        viewModelScope.launch {
+            _isLoading.value = true
+            try {
+                val existingPhones = _usersState.value
+                    .mapNotNull { com.example.medisync.utils.PhoneNumberUtils.normalizeToE164(it.phoneNumber) }
+                    .toSet()
+
+                val toCreate = mutableListOf<com.example.medisync.model.UserProfile>()
+                var skippedCount = 0
+
+                for (contact in contacts.distinctBy { it.phoneE164 }) {
+                    val alreadyInMemory = contact.phoneE164 in existingPhones
+                    val alreadyInDb = if (alreadyInMemory) true else userRepository.checkUserExists(contact.phoneE164)
+                    if (alreadyInDb) {
+                        skippedCount++
+                    } else {
+                        toCreate.add(
+                            com.example.medisync.model.UserProfile(
+                                uid = java.util.UUID.randomUUID().toString(),
+                                firstName = contact.firstName.trim(),
+                                lastName = contact.lastName.trim(),
+                                phoneNumber = contact.phoneE164,
+                                role = UserRole.USER,
+                                isPlaceholder = true
+                            )
+                        )
+                    }
+                }
+
+                if (toCreate.isEmpty()) {
+                    _isLoading.value = false
+                    onResult(false, "All selected contacts already exist")
+                    return@launch
+                }
+
+                val result = userRepository.createUserProfilesBatch(toCreate)
+                _isLoading.value = false
+                if (result.isSuccess) {
+                    val msg = if (skippedCount > 0) {
+                        "Added ${toCreate.size} users ($skippedCount already existed)"
+                    } else {
+                        "Added ${toCreate.size} pre-registered user${if (toCreate.size > 1) "s" else ""}"
+                    }
+                    onResult(true, msg)
+                } else {
+                    onResult(false, result.exceptionOrNull()?.message ?: "Failed to add users")
+                }
+            } catch (e: Exception) {
+                _isLoading.value = false
                 onResult(false, e.message ?: "An error occurred")
             }
         }

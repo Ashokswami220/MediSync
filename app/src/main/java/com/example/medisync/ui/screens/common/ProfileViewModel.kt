@@ -2,6 +2,7 @@ package com.example.medisync.ui.screens.common
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.medisync.data.SettingsManager
 import com.example.medisync.model.UserProfile
 import com.example.medisync.repo.AuthRepository
 import com.example.medisync.repo.DocumentRepository
@@ -11,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 sealed class ProfileState {
@@ -30,7 +32,8 @@ sealed class ProfileUpdateState {
 class ProfileViewModel(
     private val authRepo: AuthRepository,
     private val userRepo: UserRepository,
-    private val documentRepo: DocumentRepository
+    private val documentRepo: DocumentRepository,
+    private val settingsManager: SettingsManager
 ) : ViewModel() {
 
     private val _profileState = MutableStateFlow<ProfileState>(ProfileState.Loading)
@@ -45,6 +48,7 @@ class ProfileViewModel(
 
     private var profileJob: Job? = null
     private var isSelfDeleting = false
+    private var hasLoadedProfileOnce = false
 
     fun loadProfile() {
         if (_profileState.value !is ProfileState.Success) {
@@ -58,15 +62,21 @@ class ProfileViewModel(
                     userRepo.getUserProfile(currentUser.uid)
                         .collect { profile ->
                             if (profile != null) {
+                                hasLoadedProfileOnce = true
                                 _profileState.value = ProfileState.Success(profile)
                             } else {
-                                if (!isSelfDeleting) {
-                                    // Profile does not exist (deleted by admin)
+                                // Only treat missing doc as admin-deleted if profile previously existed!
+                                // Brand-new users in AuthState.NeedsInfo have no Firestore doc yet.
+                                val hadCompletedBefore = settingsManager.hasCompletedProfileFlow.first()
+                                if (!isSelfDeleting && (hasLoadedProfileOnce || hadCompletedBefore)) {
                                     _profileState.value = ProfileState.Deleted
+                                } else {
+                                    _profileState.value = ProfileState.Loading
                                 }
                             }
                         }
                 } else {
+                    hasLoadedProfileOnce = false
                     _profileState.value = ProfileState.Error("User not logged in.")
                 }
             } catch (e: Exception) {

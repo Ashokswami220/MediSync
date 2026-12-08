@@ -2,8 +2,10 @@ package com.example.medisync.repo
 
 import com.cloudinary.android.MediaManager.get
 import com.example.medisync.model.DocumentMetadata
+import com.example.medisync.utils.PhoneNumberUtils
 import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.Dispatchers
@@ -24,27 +26,51 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
         fileUrl: String,
         linkedUser: String,
         linkedUserUid: String,
+        linkedUserPhone: String,
         linkedMember: String,
         publicId: String,
         resourceType: String,
-        uploaderEmail: String
+        uploaderPhone: String
     ): Result<Unit> {
         return try {
+            val now = System.currentTimeMillis()
+            val normalizedPhone = PhoneNumberUtils.normalizeToE164(linkedUserPhone) ?: linkedUserPhone
+            val docRef = firestore.collection("uploaded_documents").document()
             val documentData = DocumentMetadata(
+                id = docRef.id,
                 documentName = documentName,
                 fileUrl = fileUrl,
                 linkedUser = linkedUser,
                 linkedUserUid = linkedUserUid,
+                linkedUserPhone = normalizedPhone,
                 linkedMember = linkedMember,
-                uploadedAt = System.currentTimeMillis(),
+                uploadedAt = now,
                 publicId = publicId,
                 resourceType = resourceType,
-                uploaderEmail = uploaderEmail
+                uploaderPhone = uploaderPhone
             )
 
-            firestore.collection("uploaded_documents")
-                .add(documentData)
-                .await()
+            docRef.set(documentData).await()
+
+            // Sync embedded reports sub-model on unified users/{uid} (best-effort)
+            if (linkedUserUid.isNotBlank()) {
+                try {
+                    firestore.collection("users")
+                        .document(linkedUserUid)
+                        .update(
+                            mapOf(
+                                "reports.totalCount" to FieldValue.increment(1),
+                                "reports.lastReportName" to documentName,
+                                "reports.lastReportAt" to now,
+                                "reports.documentIds" to FieldValue.arrayUnion(docRef.id)
+                            )
+                        )
+                        .await()
+                } catch (_: Exception) {
+                    // Best-effort summary sync
+                }
+            }
+
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -52,7 +78,7 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
     }
 
     override fun getDocuments(userUid: String?): Flow<List<DocumentMetadata>> = callbackFlow {
-        var listenerRegistration: ListenerRegistration? = null
+        val listeners = mutableListOf<ListenerRegistration>()
 
         if (userUid != null) {
             try {
@@ -62,47 +88,75 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
                     .await()
                 val previousUids = (userDoc.get("previousUids") as? List<*>)
                     ?.filterIsInstance<String>() ?: emptyList()
-                val allUids = listOf(userUid) + previousUids
+                val userPhone = userDoc.getString("phoneNumber") ?: ""
+                val allUids = (listOf(userUid) + previousUids).distinct().take(10)
+                val phoneVariants = PhoneNumberUtils.lookupVariants(userPhone).take(10)
 
-                val query = firestore.collection("uploaded_documents")
+                var docsByUid: List<DocumentMetadata> = emptyList()
+                var docsByPhone: List<DocumentMetadata> = emptyList()
+
+                fun emitMerged() {
+                    val merged = LinkedHashMap<String, DocumentMetadata>()
+                    docsByUid.forEach { merged[it.id] = it }
+                    docsByPhone.forEach { merged[it.id] = it }
+                    trySend(merged.values.sortedByDescending { it.uploadedAt })
+                }
+
+                val uidListener = firestore.collection("uploaded_documents")
                     .whereIn("linkedUserUid", allUids)
-                listenerRegistration = query.addSnapshotListener { snapshot, error ->
+                    .addSnapshotListener { snapshot, error ->
+                        if (error != null) {
+                            close(error)
+                            return@addSnapshotListener
+                        }
+                        if (snapshot != null) {
+                            docsByUid = snapshot.documents.mapNotNull { doc ->
+                                doc.toObject(DocumentMetadata::class.java)?.copy(id = doc.id)
+                            }
+                            emitMerged()
+                        }
+                    }
+                listeners.add(uidListener)
+
+                if (phoneVariants.isNotEmpty()) {
+                    val phoneListener = firestore.collection("uploaded_documents")
+                        .whereIn("linkedUserPhone", phoneVariants)
+                        .addSnapshotListener { snapshot, error ->
+                            if (error != null) {
+                                // Ignore secondary phone listener errors so primary UID stream stays alive
+                                return@addSnapshotListener
+                            }
+                            if (snapshot != null) {
+                                docsByPhone = snapshot.documents.mapNotNull { doc ->
+                                    doc.toObject(DocumentMetadata::class.java)?.copy(id = doc.id)
+                                }
+                                emitMerged()
+                            }
+                        }
+                    listeners.add(phoneListener)
+                }
+            } catch (e: Exception) {
+                close(e)
+            }
+        } else {
+            val allListener = firestore.collection("uploaded_documents")
+                .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         close(error)
                         return@addSnapshotListener
                     }
                     if (snapshot != null) {
                         val documents = snapshot.documents.mapNotNull { doc ->
-                            doc.toObject(DocumentMetadata::class.java)
-                                ?.copy(id = doc.id)
-                        }
-                            .sortedByDescending { it.uploadedAt }
+                            doc.toObject(DocumentMetadata::class.java)?.copy(id = doc.id)
+                        }.sortedByDescending { it.uploadedAt }
                         trySend(documents)
                     }
                 }
-            } catch (e: Exception) {
-                close(e)
-            }
-        } else {
-            val query = firestore.collection("uploaded_documents")
-            listenerRegistration = query.addSnapshotListener { snapshot, error ->
-                if (error != null) {
-                    close(error)
-                    return@addSnapshotListener
-                }
-                if (snapshot != null) {
-                    val documents = snapshot.documents.mapNotNull { doc ->
-                        doc.toObject(DocumentMetadata::class.java)
-                            ?.copy(id = doc.id)
-                    }
-                        .sortedByDescending { it.uploadedAt }
-                    trySend(documents)
-                }
-            }
+            listeners.add(allListener)
         }
 
         awaitClose {
-            listenerRegistration?.remove()
+            listeners.forEach { it.remove() }
         }
     }
 
@@ -133,11 +187,28 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
                 .document(docId)
                 .get()
                 .await()
+            val linkedUid = doc.getString("linkedUserUid").orEmpty()
             destroyFromCloudinary(doc)
             firestore.collection("uploaded_documents")
                 .document(docId)
                 .delete()
                 .await()
+
+            if (linkedUid.isNotBlank()) {
+                try {
+                    firestore.collection("users")
+                        .document(linkedUid)
+                        .update(
+                            mapOf(
+                                "reports.totalCount" to FieldValue.increment(-1),
+                                "reports.documentIds" to FieldValue.arrayRemove(docId)
+                            )
+                        )
+                        .await()
+                } catch (_: Exception) {
+                    // Best-effort summary sync
+                }
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

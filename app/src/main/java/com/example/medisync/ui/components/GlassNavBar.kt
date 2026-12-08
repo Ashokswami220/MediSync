@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -87,7 +88,8 @@ fun GlassNavBar(
     val items = when (role) {
         UserRole.ADMIN -> listOf(
             NavItem(Routes.ADMIN_HOME, Icons.Default.Home, "Home"),
-            NavItem(Routes.USER_LIST, Icons.AutoMirrored.Filled.List, "List"),
+            NavItem(Routes.USER_LIST, Icons.AutoMirrored.Filled.List, "Users"),
+            NavItem(Routes.ADMIN_KHATA, Icons.Default.AccountBalanceWallet, "Khata"),
             NavItem(Routes.SETTINGS, Icons.Default.Settings, "Settings")
         )
 

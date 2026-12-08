@@ -2,7 +2,9 @@ package com.example.medisync.data.local.room
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import com.example.medisync.model.KhataSummary
 import com.example.medisync.model.MemberVitals
+import com.example.medisync.model.ReportsSummary
 import com.example.medisync.model.UserProfile
 import com.example.medisync.model.UserRole
 
@@ -27,7 +29,9 @@ data class UserEntity(
     val isPlaceholder: Boolean,
     val claimedByUid: String?,
     val previousUids: List<String>,
-    val memberVitals: Map<String, MemberVitals>
+    val memberVitals: Map<String, MemberVitals>,
+    val khata: KhataSummary = KhataSummary(),
+    val reports: ReportsSummary = ReportsSummary()
 ) {
     fun toUserProfile(): UserProfile {
         return UserProfile(
@@ -54,7 +58,9 @@ data class UserEntity(
             isPlaceholder = isPlaceholder,
             claimedByUid = claimedByUid,
             previousUids = previousUids,
-            memberVitals = memberVitals
+            memberVitals = memberVitals,
+            khata = khata,
+            reports = reports
         )
     }
 
@@ -80,7 +86,9 @@ data class UserEntity(
                 isPlaceholder = profile.isPlaceholder,
                 claimedByUid = profile.claimedByUid,
                 previousUids = profile.previousUids,
-                memberVitals = profile.memberVitals
+                memberVitals = profile.memberVitals,
+                khata = profile.khata,
+                reports = profile.reports
             )
         }
     }

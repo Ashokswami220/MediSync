@@ -1,10 +1,10 @@
 package com.example.medisync.ui.screens.auth
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,9 +14,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -65,7 +69,21 @@ fun StandaloneLoginScreen(
         )
     }
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val authState by viewModel.authState.collectAsState()
+    val otpSession by viewModel.otpSession.collectAsState()
+
+    val isKeyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val headerWeight by animateFloatAsState(
+        targetValue = if (isKeyboardVisible) 0.11f else 0.25f,
+        animationSpec = tween(260),
+        label = "header_weight"
+    )
+    val headerFontSize by animateFloatAsState(
+        targetValue = if (isKeyboardVisible) 22f else 36f,
+        animationSpec = tween(260),
+        label = "header_font_size"
+    )
 
     LaunchedEffect(authState) {
         when (val state = authState) {
@@ -99,10 +117,10 @@ fun StandaloneLoginScreen(
     }
 
     BackHandler(enabled = true) {
-        if (currentStep == AuthStep.INFO) {
-            (context as? Activity)?.finishAffinity()
-        } else {
-            onNavigateBack()
+        when {
+            currentStep == AuthStep.INFO -> activity?.finishAffinity()
+            otpSession != null -> viewModel.changePhoneNumber()
+            else -> onNavigateBack()
         }
     }
 
@@ -113,53 +131,89 @@ fun StandaloneLoginScreen(
     ) {
         AuthBackgroundShapes()
 
-        // Content
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            // imePadding on outer Column slides the ENTIRE bottom sheet UP smoothly with keyboard
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+            ) {
                 // Header Title
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(0.25f),
+                        .weight(headerWeight)
+                        .statusBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val headerText = if (currentStep == AuthStep.LOGIN && otpSession != null) {
+                        if (isKeyboardVisible) stringResource(R.string.verify_otp_inline)
+                        else stringResource(R.string.verify_otp)
+                    } else {
+                        if (isKeyboardVisible) currentStep.title.replace("\n", " ")
+                        else currentStep.title
+                    }
                     AnimatedContent(
-                        targetState = currentStep,
+                        targetState = headerText,
                         transitionSpec = {
                             (slideInVertically(
-                                animationSpec = tween(800)
-                            ) { height -> height } + fadeIn(tween(800)))
+                                animationSpec = tween(400)
+                            ) { height -> height } + fadeIn(tween(400)))
                                 .togetherWith(
                                     slideOutVertically(
-                                        animationSpec = tween(800)
-                                    ) { height -> -height } + fadeOut(tween(800)))
+                                        animationSpec = tween(400)
+                                    ) { height -> -height } + fadeOut(tween(400)))
                         },
                         label = "header_animation"
-                    ) { step ->
+                    ) { title ->
                         Text(
-                            text = step.title,
+                            text = title,
                             color = MaterialTheme.colorScheme.onSecondary,
-                            fontSize = 36.sp,
+                            fontSize = headerFontSize.sp,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 44.sp,
+                            lineHeight = (headerFontSize + 8f).sp,
                             textAlign = TextAlign.Center
                         )
                     }
                 }
 
-                StandaloneSheetsStack(
-                    currentStep = currentStep,
-                    onGoogleSignIn = { viewModel.signInWithGoogle(context) },
-                    onCompleteProfile = { f, l, p -> viewModel.completeProfile(f, l, p) },
-                    onLogout = { viewModel.signOut() },
-                    isLoading = authState is AuthState.Loading
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f - headerWeight)
+                ) {
+                    StandaloneSheetsStack(
+                        currentStep = currentStep,
+                        otpSession = otpSession,
+                        isKeyboardVisible = isKeyboardVisible,
+                        onSendOtp = { phone ->
+                            if (activity != null) {
+                                viewModel.sendOtp(activity, phone)
+                            } else {
+                                GlobalToastManager.showToast("Unable to start phone verification")
+                            }
+                        },
+                        onVerifyOtp = { otp -> viewModel.verifyOtp(otp) },
+                        onResendOtp = {
+                            if (activity != null) viewModel.resendOtp(activity)
+                        },
+                        onChangeNumber = { viewModel.changePhoneNumber() },
+                        onCompleteProfile = { f, l -> viewModel.completeProfile(f, l) },
+                        onLogout = { viewModel.signOut() },
+                        isLoading = authState is AuthState.Loading
+                    )
+                }
             }
 
-            // Optional close button or back button
             if (currentStep != AuthStep.INFO) {
                 IconButton(
-                    onClick = onNavigateBack,
+                    onClick = {
+                        if (otpSession != null) {
+                            viewModel.changePhoneNumber()
+                        } else {
+                            onNavigateBack()
+                        }
+                    },
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
@@ -181,8 +235,13 @@ fun StandaloneLoginScreen(
 @Composable
 fun StandaloneSheetsStack(
     currentStep: AuthStep,
-    onGoogleSignIn: () -> Unit,
-    onCompleteProfile: (String, String, String) -> Unit,
+    otpSession: OtpSession?,
+    isKeyboardVisible: Boolean,
+    onSendOtp: (String) -> Unit,
+    onVerifyOtp: (String) -> Unit,
+    onResendOtp: () -> Unit,
+    onChangeNumber: () -> Unit,
+    onCompleteProfile: (String, String) -> Unit,
     onLogout: () -> Unit,
     isLoading: Boolean
 ) {
@@ -190,7 +249,7 @@ fun StandaloneSheetsStack(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter
     ) {
-        // Login Sheet
+        // Login Sheet (Phone + OTP)
         AnimatedVisibility(
             visible = currentStep.ordinal >= AuthStep.LOGIN.ordinal,
             enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(600)),
@@ -199,25 +258,31 @@ fun StandaloneSheetsStack(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.95f),
+                    .fillMaxHeight(0.96f),
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
                 color = MaterialTheme.colorScheme.background,
                 shadowElevation = 16.dp
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(24.dp)
-                        .navigationBarsPadding()
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 20.dp)
+                        .then(if (!isKeyboardVisible) Modifier.navigationBarsPadding() else Modifier)
                 ) {
-                    LoginSheet(
-                        onGoogleSignIn = onGoogleSignIn,
+                    PhoneOtpLoginSheet(
+                        otpSession = otpSession,
+                        isKeyboardVisible = isKeyboardVisible,
+                        onSendOtp = onSendOtp,
+                        onVerifyOtp = onVerifyOtp,
+                        onResendOtp = onResendOtp,
+                        onChangeNumber = onChangeNumber,
                         isLoading = isLoading
                     )
                 }
             }
         }
 
-        // Info sheet
+        // Info Sheet
         AnimatedVisibility(
             visible = currentStep.ordinal >= AuthStep.INFO.ordinal,
             enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(600)),
@@ -233,8 +298,9 @@ fun StandaloneSheetsStack(
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(24.dp)
-                        .navigationBarsPadding()
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 20.dp)
+                        .then(if (!isKeyboardVisible) Modifier.navigationBarsPadding() else Modifier)
                 ) {
                     InfoSheet(
                         onDone = onCompleteProfile,

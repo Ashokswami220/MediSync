@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">BalaJi MediLab</string>
-    <string name="default_web_client_id" translatable="false">590270466349-6esu0sc0ec33tcnhvc8g4ag5qpqdjev7.apps.googleusercontent.com</string>
     <string name="str_5417608170849053457">+91</string>
     <string name="app_preferences">APP PREFERENCES</string>
     <string name="about_us">About Us</string>
@@ -35,7 +34,7 @@
     <string name="continue_action">Continue</string>
     <string name="cookie">Cookie</string>
     <string name="create_profile">Create Profile</string>
-    <string name="create_a_placeholder_profile_t">Create a placeholder profile to upload documents before the user creates an account. Link them by their phone number or email.</string>
+    <string name="create_a_placeholder_profile_t">Create a pre-registered profile using a phone number so you can upload reports or track Khata before the user logs in.</string>
     <string name="data_account">DATA &amp; ACCOUNT</string>
     <string name="default_avatar">Default Avatar</string>
     <string name="delete">Delete</string>
@@ -100,7 +99,6 @@
     <string name="doctor">Doctor</string>
     <string name="doctors">Doctors</string>
     <string name="phone_number">Phone Number</string>
-    <string name="phone_number_or_email_address">Phone Number or Email Address</string>
     <string name="pill">Pill</string>
     <string name="please_contact_support">Please contact Support.</string>
     <string name="pre_reg_users">Pre-Reg Users</string>
@@ -128,7 +126,6 @@
     <string name="share">Share</string>
     <string name="shree_balaji_medical_labs">Shree BalaJi Medical &amp; Labs</string>
     <string name="sign_out">Sign Out</string>
-    <string name="sign_in_with_google">Sign in with Google</string>
     <string name="skip">Skip</string>
     <string name="success">Success</string>
     <string name="syringe">Syringe</string>
@@ -170,4 +167,82 @@
     <string name="clear_reports_subtitle">This will remove downloaded reports from your device to free up space. Your reports will NOT be deleted from the database and you can view them again anytime.</string>
     <string name="clear_downloaded_reports">Clear Downloaded Reports</string>
     <string name="clear_downloaded_reports_subtitle">Remove all downloaded reports from device</string>
+
+    <!-- Phone OTP Auth -->
+    <string name="verify_otp">Verify\nOTP</string>
+    <string name="verify_otp_inline">Verify OTP</string>
+    <string name="mobile_number_title">Mobile Number</string>
+    <string name="enter_phone_subtitle">We\'ll send a 6-digit OTP</string>
+    <string name="send_otp">Send OTP</string>
+    <string name="otp_sent_to">Enter the 6-digit OTP sent to</string>
+    <string name="change_number">Change</string>
+    <string name="verify_and_continue">Verify &amp; Continue</string>
+    <string name="resend_otp_in_seconds">Resend OTP in %1$ds</string>
+    <string name="resend_otp">Resend OTP</string>
+
+    <!-- Contacts Picker & Pre-registration -->
+    <string name="pre_registered_badge_hint">Users with this icon are pre-registered</string>
+    <string name="pick_from_contacts">Pick from Contacts</string>
+    <string name="or_enter_manually">or enter manually</string>
+
+    <!-- Khata -->
+    <string name="khata">Khata</string>
+    <string name="khata_balance">Khata Balance</string>
+    <string name="khata_pending_due">Pending Due</string>
+    <string name="khata_advance">Advance</string>
+    <string name="khata_settled">Settled</string>
+    <string name="khata_due_short">Due</string>
+    <string name="open_khata">Open Khata</string>
+    <string name="khata_filter_active">Active</string>
+    <string name="khata_filter_pending">Pending Due</string>
+    <string name="khata_filter_settled">Settled</string>
+    <string name="khata_filter_all">All Users</string>
+    <string name="no_khata_customers_yet">No Khata customers found</string>
+    <string name="tap_plus_to_add_khata_customer">Tap + to add a customer from contacts or existing patients</string>
+    <string name="add_khata_customer">Add Customer to Khata</string>
+    <string name="new_customer_contacts_or_manual">New Customer (Contacts / Manual)</string>
+    <string name="new_customer_unified_hint">Pre-registers the user for both Khata &amp; medical reports</string>
+    <string name="select_existing_patient">Select Existing Patient</string>
+    <string name="select_existing_patient_hint">Start Khata for a user already in MediSync</string>
+    <string name="add_customer">Add Customer</string>
+    <string name="you_will_get">You Will Get</string>
+    <string name="total_received">Total Received</string>
+    <string name="total_debt_given">Total Debt Given</string>
+    <string name="net_balance">Net Balance</string>
+    <string name="you_gave_debt">+ Debt (Gave)</string>
+    <string name="you_got_received">+ Received (Got)</string>
+    <string name="add_debt_title">Add Debt (You Gave)</string>
+    <string name="add_received_title">Payment Received (You Got)</string>
+    <string name="amount_rupees">Amount</string>
+    <string name="entry_note_optional">Note / Items (Optional)</string>
+    <string name="payment_mode">Payment Mode</string>
+    <string name="send_update_on_whatsapp">Send update on WhatsApp</string>
+    <string name="opens_whatsapp_with_receipt">Opens WhatsApp with a pre-filled receipt message</string>
+    <string name="save_debt_entry">Save Debt Entry</string>
+    <string name="save_received_entry">Save Received Entry</string>
+    <string name="send_whatsapp_reminder">Send WhatsApp Reminder</string>
+    <string name="no_khata_entries_yet">No entries yet. Tap below to record debt or received money.</string>
+    <string name="delete_khata_entry">Delete Entry</string>
+    <string name="delete_khata_entry_confirm">Delete this %1$s entry? The customer balance will be recalculated.</string>
+    <string name="khata_debt_badge">DEBT</string>
+    <string name="khata_received_badge">RECEIVED</string>
+
+    <!-- Multi-select Contacts & Patients -->
+    <string name="pick_multiple_from_contacts">Pick from Contacts (Multiple)</string>
+    <string name="import_multiple_from_contacts">Import from Phone Contacts</string>
+    <string name="select_contacts">Select Contacts</string>
+    <string name="select_existing_patients">Select Existing Patients</string>
+    <string name="enter_manually">Enter Manually</string>
+    <string name="enter_manually_hint">Type a customer\'s name &amp; phone number</string>
+    <string name="tap_contacts_to_select_multiple">Tap contacts to select multiple at once</string>
+    <string name="tap_patients_to_select_multiple">Tap patients to add multiple to Khata at once</string>
+    <string name="selected_count_format">%1$d selected</string>
+    <string name="search_contacts_hint">Search contacts by name or phone…</string>
+    <string name="select_all">Select All</string>
+    <string name="deselect_all">Deselect All</string>
+    <string name="no_contacts_found">No contacts with valid phone numbers found</string>
+    <string name="already_added">Added</string>
+    <string name="already_in_khata">In Khata</string>
+    <string name="add_selected_count">Add %1$d Contacts</string>
+    <string name="add_selected_to_khata_count">Add %1$d to Khata</string>
 </resources>

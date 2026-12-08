@@ -14,10 +14,11 @@ interface DocumentRepository {
         fileUrl: String,
         linkedUser: String,
         linkedUserUid: String,
+        linkedUserPhone: String,
         linkedMember: String,
         publicId: String,
         resourceType: String,
-        uploaderEmail: String
+        uploaderPhone: String
     ): Result<Unit>
 
     fun getDocuments(userUid: String? = null): Flow<List<DocumentMetadata>>

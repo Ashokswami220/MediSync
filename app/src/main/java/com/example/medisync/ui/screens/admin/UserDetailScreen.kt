@@ -89,6 +89,7 @@ import com.example.medisync.ui.components.UserAvatar
 import com.example.medisync.ui.components.sheets.AddMemberBottomSheet
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.HapticHelper
+import com.example.medisync.utils.PhoneNumberUtils
 import org.koin.androidx.compose.koinViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -128,6 +129,7 @@ fun UserDetailScreen(
         topBar = {
             UserDetailTopBar(
                 userName = userName,
+                phoneNumber = userProfile?.phoneNumber.orEmpty(),
                 avatarUrl = userProfile?.avatarUrl,
                 onBackClick = onBackClick,
                 onDeleteClick = { showDeleteDialog = true },
@@ -228,6 +230,7 @@ fun UserDetailScreen(
 @Composable
 fun UserDetailTopBar(
     userName: String,
+    phoneNumber: String,
     avatarUrl: String?,
     onBackClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -281,16 +284,18 @@ fun UserDetailTopBar(
                 }
             },
             actions = {
-                val dialIntent = remember {
-                    Intent(
-                        ACTION_DIAL,
-                        "tel:1234567890".toUri()
-                    )
-                }
                 IconButton(
                     onClick = {
                         HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
-                        context.startActivity(dialIntent)
+                        if (phoneNumber.isNotBlank()) {
+                            val dialIntent = Intent(
+                                ACTION_DIAL,
+                                "tel:$phoneNumber".toUri()
+                            )
+                            context.startActivity(dialIntent)
+                        } else {
+                            GlobalToastManager.showToast("No phone number available")
+                        }
                     }
                 ) {
                     Icon(
@@ -658,8 +663,9 @@ fun UserDetailReportsList(
                 InfoRow("Time", timeFmt.format(dt), colorScheme)
                 Spacer(modifier = Modifier.height(8.dp))
 
-                val emailDisplay = report.uploaderEmail.ifEmpty { "Not Available" }
-                InfoRow("Uploaded by Mail", emailDisplay, colorScheme)
+                val uploaderDisplay = PhoneNumberUtils.formatForDisplay(report.uploaderPhone)
+                    .ifEmpty { report.uploaderEmail.ifEmpty { "Not Available" } }
+                InfoRow("Uploaded by", uploaderDisplay, colorScheme)
 
                 Spacer(modifier = Modifier.height(8.dp))
                 InfoRow("Uploaded by Name", report.linkedUser, colorScheme)

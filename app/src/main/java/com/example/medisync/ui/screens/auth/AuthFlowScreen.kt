@@ -1,52 +1,61 @@
 package com.example.medisync.ui.screens.auth
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,7 +63,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -66,20 +74,27 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -91,6 +106,7 @@ import androidx.compose.ui.unit.sp
 import com.example.medisync.R
 import com.example.medisync.data.SettingsManager
 import com.example.medisync.utils.GlobalToastManager
+import com.example.medisync.utils.PhoneNumberUtils
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -98,9 +114,18 @@ import org.koin.compose.koinInject
 
 
 enum class AuthStep(val title: String) {
-    LANGUAGE("Choose an\nLanguage"),
+    LANGUAGE("Choose a\nLanguage"),
     LOGIN("Login"),
     INFO("Enter\ninformation")
+}
+
+internal fun Context.findActivity(): Activity? {
+    var ctx = this
+    while (ctx is ContextWrapper) {
+        if (ctx is Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
 }
 
 @OptIn(ExperimentalAnimationApi::class)
@@ -112,7 +137,21 @@ fun AuthFlowScreen(
     val settingsManager = koinInject<SettingsManager>()
     var currentStep by rememberSaveable { mutableStateOf(AuthStep.LANGUAGE) }
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     val authState by viewModel.authState.collectAsState()
+    val otpSession by viewModel.otpSession.collectAsState()
+
+    val isKeyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val headerWeight by animateFloatAsState(
+        targetValue = if (isKeyboardVisible) 0.11f else 0.25f,
+        animationSpec = tween(260),
+        label = "header_weight"
+    )
+    val headerFontSize by animateFloatAsState(
+        targetValue = if (isKeyboardVisible) 22f else 36f,
+        animationSpec = tween(260),
+        label = "header_font_size"
+    )
 
     LaunchedEffect(authState) {
         when (val state = authState) {
@@ -146,14 +185,10 @@ fun AuthFlowScreen(
     }
 
     BackHandler(enabled = currentStep != AuthStep.LANGUAGE) {
-        if (currentStep == AuthStep.INFO) {
-            (context as? Activity)?.finishAffinity()
-        } else {
-            currentStep = when (currentStep) {
-                AuthStep.INFO -> AuthStep.LOGIN
-                AuthStep.LOGIN -> AuthStep.LANGUAGE
-                AuthStep.LANGUAGE -> AuthStep.LANGUAGE
-            }
+        when {
+            currentStep == AuthStep.INFO -> activity?.finishAffinity()
+            currentStep == AuthStep.LOGIN && otpSession != null -> viewModel.changePhoneNumber()
+            currentStep == AuthStep.LOGIN -> currentStep = AuthStep.LANGUAGE
         }
     }
 
@@ -164,54 +199,85 @@ fun AuthFlowScreen(
     ) {
         AuthBackgroundShapes()
 
-        // Content
         Box(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            // imePadding on the outer Column slides the ENTIRE bottom sheet UP cleanly with keyboard
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+            ) {
                 // Header Title
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(0.25f),
+                        .weight(headerWeight)
+                        .statusBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val headerText = if (currentStep == AuthStep.LOGIN && otpSession != null) {
+                        if (isKeyboardVisible) stringResource(R.string.verify_otp_inline)
+                        else stringResource(R.string.verify_otp)
+                    } else {
+                        if (isKeyboardVisible) currentStep.title.replace("\n", " ")
+                        else currentStep.title
+                    }
                     AnimatedContent(
-                        targetState = currentStep,
+                        targetState = headerText,
                         transitionSpec = {
                             (slideInVertically(
-                                animationSpec = tween(800)
-                            ) { height -> height } + fadeIn(tween(800)))
+                                animationSpec = tween(400)
+                            ) { height -> height } + fadeIn(tween(400)))
                                 .togetherWith(
                                     slideOutVertically(
-                                        animationSpec = tween(800)
-                                    ) { height -> -height } + fadeOut(tween(800)))
+                                        animationSpec = tween(400)
+                                    ) { height -> -height } + fadeOut(tween(400)))
                         },
                         label = "header_animation"
-                    ) { step ->
+                    ) { title ->
                         Text(
-                            text = step.title,
+                            text = title,
                             color = MaterialTheme.colorScheme.onSecondary,
-                            fontSize = 36.sp,
+                            fontSize = headerFontSize.sp,
                             fontWeight = FontWeight.Bold,
-                            lineHeight = 44.sp,
+                            lineHeight = (headerFontSize + 8f).sp,
                             textAlign = TextAlign.Center
                         )
                     }
                 }
 
                 // Bottom Sheets Container
-                AuthSheetsStack(
-                    settingsManager = settingsManager,
-                    currentStep = currentStep,
-                    onStepChange = { currentStep = it },
-                    onGoogleSignIn = { viewModel.signInWithGoogle(context) },
-                    onCompleteProfile = { f, l, p -> viewModel.completeProfile(f, l, p) },
-                    onLogout = { viewModel.signOut() },
-                    isLoading = authState is AuthState.Loading
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f - headerWeight)
+                ) {
+                    AuthSheetsStack(
+                        settingsManager = settingsManager,
+                        currentStep = currentStep,
+                        otpSession = otpSession,
+                        isKeyboardVisible = isKeyboardVisible,
+                        onStepChange = { currentStep = it },
+                        onSendOtp = { phone ->
+                            if (activity != null) {
+                                viewModel.sendOtp(activity, phone)
+                            } else {
+                                GlobalToastManager.showToast("Unable to start phone verification")
+                            }
+                        },
+                        onVerifyOtp = { otp -> viewModel.verifyOtp(otp) },
+                        onResendOtp = {
+                            if (activity != null) viewModel.resendOtp(activity)
+                        },
+                        onChangeNumber = { viewModel.changePhoneNumber() },
+                        onCompleteProfile = { f, l -> viewModel.completeProfile(f, l) },
+                        onLogout = { viewModel.signOut() },
+                        isLoading = authState is AuthState.Loading
+                    )
+                }
             }
 
-            // Skip Button (Only visible on LOGIN sheet)
-            if (currentStep == AuthStep.LOGIN) {
+            // Skip Button (Only visible on LOGIN sheet when not entering OTP)
+            if (currentStep == AuthStep.LOGIN && otpSession == null) {
                 TextButton(
                     onClick = onNavigateNext,
                     modifier = Modifier
@@ -235,9 +301,14 @@ fun AuthFlowScreen(
 fun AuthSheetsStack(
     settingsManager: SettingsManager,
     currentStep: AuthStep,
+    otpSession: OtpSession?,
+    isKeyboardVisible: Boolean,
     onStepChange: (AuthStep) -> Unit,
-    onGoogleSignIn: () -> Unit,
-    onCompleteProfile: (String, String, String) -> Unit,
+    onSendOtp: (String) -> Unit,
+    onVerifyOtp: (String) -> Unit,
+    onResendOtp: () -> Unit,
+    onChangeNumber: () -> Unit,
+    onCompleteProfile: (String, String) -> Unit,
     onLogout: () -> Unit,
     isLoading: Boolean
 ) {
@@ -254,7 +325,7 @@ fun AuthSheetsStack(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.9f),
+                    .fillMaxHeight(0.92f),
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
                 color = MaterialTheme.colorScheme.background,
                 shadowElevation = 8.dp
@@ -266,12 +337,13 @@ fun AuthSheetsStack(
                 ) {
                     LangSelectionSheet(
                         settingsManager = settingsManager,
-                        onNext = { onStepChange(AuthStep.LOGIN) })
+                        onNext = { onStepChange(AuthStep.LOGIN) }
+                    )
                 }
             }
         }
 
-        // 2. Login Sheet
+        // 2. Login Sheet (Phone + OTP)
         AnimatedVisibility(
             visible = currentStep.ordinal >= AuthStep.LOGIN.ordinal,
             enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(600)),
@@ -280,25 +352,31 @@ fun AuthSheetsStack(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.95f),
+                    .fillMaxHeight(0.96f),
                 shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
                 color = MaterialTheme.colorScheme.background,
                 shadowElevation = 16.dp
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(24.dp)
-                        .navigationBarsPadding()
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 20.dp)
+                        .then(if (!isKeyboardVisible) Modifier.navigationBarsPadding() else Modifier)
                 ) {
-                    LoginSheet(
-                        onGoogleSignIn = onGoogleSignIn,
+                    PhoneOtpLoginSheet(
+                        otpSession = otpSession,
+                        isKeyboardVisible = isKeyboardVisible,
+                        onSendOtp = onSendOtp,
+                        onVerifyOtp = onVerifyOtp,
+                        onResendOtp = onResendOtp,
+                        onChangeNumber = onChangeNumber,
                         isLoading = isLoading
                     )
                 }
             }
         }
 
-        // 3. Info sheet
+        // 3. Info Sheet (Only for brand-new non-pre-registered users)
         AnimatedVisibility(
             visible = currentStep.ordinal >= AuthStep.INFO.ordinal,
             enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(600)),
@@ -314,8 +392,9 @@ fun AuthSheetsStack(
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(24.dp)
-                        .navigationBarsPadding()
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 20.dp)
+                        .then(if (!isKeyboardVisible) Modifier.navigationBarsPadding() else Modifier)
                 ) {
                     InfoSheet(
                         onDone = onCompleteProfile,
@@ -337,7 +416,6 @@ fun AuthBackgroundShapes() {
         val width = size.width
         val height = size.height
 
-        // Top Area
         val topPath = Path().apply {
             moveTo(0f, 0f)
             lineTo(width, 0f)
@@ -347,14 +425,12 @@ fun AuthBackgroundShapes() {
         }
         drawPath(topPath, secondaryColor)
 
-        // Left Circle
         drawCircle(
             color = primaryColor,
             radius = width * 0.4f,
             center = Offset(-width * 0.1f, height * 0.25f)
         )
 
-        // Right Curve
         val rightPath = Path().apply {
             moveTo(width, height * 0.2f)
             quadraticTo(width * 0.6f, height * 0.3f, width * 0.65f, height * 0.6f)
@@ -397,9 +473,7 @@ fun LangSelectionSheet(settingsManager: SettingsManager, onNext: () -> Unit) {
         }
         Spacer(modifier = Modifier.height(32.dp))
         Button(
-            onClick = {
-                onNext()
-            },
+            onClick = onNext,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
@@ -407,7 +481,8 @@ fun LangSelectionSheet(settingsManager: SettingsManager, onNext: () -> Unit) {
             colors = ButtonDefaults.buttonColors(containerColor = Color.Black)
         ) {
             Text(
-                stringResource(R.string.done), color = MaterialTheme.colorScheme.onPrimary,
+                stringResource(R.string.done),
+                color = Color.White,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -417,13 +492,17 @@ fun LangSelectionSheet(settingsManager: SettingsManager, onNext: () -> Unit) {
 
 @Composable
 fun LanguageCard(
-    modifier: Modifier = Modifier, title: String, subtitle: String, iconText: String,
-    isSelected: Boolean, onClick: () -> Unit
+    modifier: Modifier = Modifier,
+    title: String,
+    subtitle: String,
+    iconText: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
 ) {
     val borderColor =
         if (isSelected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant
     val bgColor =
-        if (isSelected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.05f) else Color.White
+        if (isSelected) MaterialTheme.colorScheme.secondary.copy(alpha = 0.05f) else MaterialTheme.colorScheme.surface
 
     Row(
         modifier = modifier
@@ -435,7 +514,6 @@ fun LanguageCard(
             .padding(vertical = 24.dp, horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Icon Circle
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -443,24 +521,26 @@ fun LanguageCard(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                iconText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                iconText,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
         }
 
         Spacer(modifier = Modifier.width(16.dp))
 
-        // Text Content
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                title, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                title,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(subtitle, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        // Arrow Icon
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = stringResource(R.string.select),
@@ -470,103 +550,381 @@ fun LanguageCard(
 }
 
 @Composable
-fun LoginSheet(onGoogleSignIn: () -> Unit, isLoading: Boolean) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(280.dp),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .background(
-                        if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.04f) else Color.Black.copy(alpha = 0.04f),
-                        shape = RoundedCornerShape(32.dp)
-                    )
-            )
-            Image(
-                painter = painterResource(id = R.drawable.login_svg2),
-                contentDescription = stringResource(R.string.login_illustration),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(280.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(32.dp))
+fun PhoneOtpLoginSheet(
+    otpSession: OtpSession?,
+    isKeyboardVisible: Boolean,
+    onSendOtp: (String) -> Unit,
+    onVerifyOtp: (String) -> Unit,
+    onResendOtp: () -> Unit,
+    onChangeNumber: () -> Unit,
+    isLoading: Boolean
+) {
+    var phoneNumber by rememberSaveable { mutableStateOf("") }
+    var otpCode by rememberSaveable { mutableStateOf("") }
+    var showPhoneError by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
 
-        OutlinedButton(
-            onClick = onGoogleSignIn,
-            enabled = !isLoading,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(100.dp),
-            colors = ButtonDefaults.outlinedButtonColors(containerColor =  MaterialTheme.colorScheme.surface),
-            border = BorderStroke(
-                1.dp, MaterialTheme.colorScheme.outlineVariant
+    // Clear OTP when returning to phone entry
+    LaunchedEffect(otpSession?.verificationId) {
+        if (otpSession == null) {
+            otpCode = ""
+        }
+    }
+
+    // Pass otpSession directly as targetState with contentKey = { it != null } so exit animations
+    // capture the non-null session snapshot cleanly and NEVER throw NullPointerException!
+    AnimatedContent(
+        targetState = otpSession,
+        contentKey = { it != null },
+        label = "phone_vs_otp"
+    ) { session ->
+        if (session == null) {
+            // Phase 1: Enter Phone Number — keep illustration visible while bottom sheet slides up!
+            val illustrationHeight by animateDpAsState(
+                targetValue = if (isKeyboardVisible) 136.dp else 210.dp,
+                animationSpec = tween(240),
+                label = "login_illustration_height"
             )
-        ) {
-            GoogleSignInButtonContent(isLoading = isLoading)
+            val illustrationBgHeight by animateDpAsState(
+                targetValue = if (isKeyboardVisible) 116.dp else 180.dp,
+                animationSpec = tween(240),
+                label = "login_illustration_bg_height"
+            )
+            val illustrationSpacer by animateDpAsState(
+                targetValue = if (isKeyboardVisible) 14.dp else 24.dp,
+                animationSpec = tween(240),
+                label = "login_illustration_spacer"
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(illustrationHeight),
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(illustrationBgHeight)
+                            .background(
+                                if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.04f)
+                                else Color.Black.copy(alpha = 0.04f),
+                                shape = RoundedCornerShape(28.dp)
+                            )
+                    )
+                    Image(
+                        painter = painterResource(id = R.drawable.login_svg2),
+                        contentDescription = stringResource(R.string.login_illustration),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(illustrationHeight)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(illustrationSpacer))
+
+                // Short, crisp heading + subtitle above phone field
+                Text(
+                    text = stringResource(R.string.mobile_number_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.enter_phone_subtitle),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                OutlinedTextField(
+                    value = phoneNumber,
+                    onValueChange = { input ->
+                        val digits = input.filter { it.isDigit() }
+                        if (digits.length <= 10) {
+                            phoneNumber = digits
+                            showPhoneError = false
+                        }
+                    },
+                    isError = showPhoneError,
+                    enabled = !isLoading,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(stringResource(R.string.phone_number)) },
+                    leadingIcon = {
+                        Text(
+                            text = stringResource(R.string.str_5417608170849053457),
+                            modifier = Modifier.padding(start = 16.dp, end = 8.dp),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Phone,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            focusManager.clearFocus()
+                            if (phoneNumber.length == 10) {
+                                onSendOtp(phoneNumber)
+                            } else {
+                                showPhoneError = true
+                            }
+                        }
+                    ),
+                    shape = RoundedCornerShape(50.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.secondary
+                    )
+                )
+
+                if (showPhoneError) {
+                    Text(
+                        text = stringResource(R.string.enter_exactly_10_digits),
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        if (phoneNumber.length == 10) {
+                            onSendOtp(phoneNumber)
+                        } else {
+                            showPhoneError = true
+                        }
+                    },
+                    enabled = !isLoading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    shape = RoundedCornerShape(100.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Black)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp,
+                            color = Color.White
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.send_otp),
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        } else {
+            // Phase 2: Enter 6-Digit OTP (compact layout — whole sheet slides up cleanly above IME)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.otp_sent_to),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Phone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = PhoneNumberUtils.formatForDisplay(session.phoneE164),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onChangeNumber()
+                        },
+                        enabled = !isLoading
+                    ) {
+                        Text(
+                            text = stringResource(R.string.change_number),
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                OtpCodeInput(
+                    otpCode = otpCode,
+                    onOtpChange = { value ->
+                        val clean = value.filter { it.isDigit() }.take(6)
+                        otpCode = clean
+                        if (clean.length == 6 && !isLoading) {
+                            focusManager.clearFocus()
+                            onVerifyOtp(clean)
+                        }
+                    },
+                    enabled = !isLoading
+                )
+
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        onVerifyOtp(otpCode)
+                    },
+                    enabled = !isLoading && otpCode.length == 6,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(100.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Black)
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.5.dp,
+                            color = Color.White
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.verify_and_continue),
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (session.resendSecondsLeft > 0) {
+                        Text(
+                            text = stringResource(
+                                R.string.resend_otp_in_seconds,
+                                session.resendSecondsLeft
+                            ),
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        TextButton(
+                            onClick = onResendOtp,
+                            enabled = !isLoading
+                        ) {
+                            Text(
+                                text = stringResource(R.string.resend_otp),
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-fun GoogleSignInButtonContent(isLoading: Boolean) {
-    Box(contentAlignment = Alignment.Center) {
-        // The circular progress indicator behind/around the G
-        AnimatedVisibility(
-            visible = isLoading,
-            enter = fadeIn(tween(500)),
-            exit = fadeOut(tween(500))
-        ) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(36.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.secondary
-            )
-        }
+private fun OtpCodeInput(
+    otpCode: String,
+    onOtpChange: (String) -> Unit,
+    enabled: Boolean
+) {
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = enabled
+            ) {
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            }
+    ) {
+        // Hidden input handling keyboard, paste, and SMS autofill reliably
+        BasicTextField(
+            value = otpCode,
+            onValueChange = onOtpChange,
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .focusRequester(focusRequester)
+                .alpha(0.01f),
+            textStyle = TextStyle(color = Color.Transparent, fontSize = 1.sp),
+            cursorBrush = SolidColor(Color.Transparent),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.NumberPassword,
+                imeAction = ImeAction.Done
+            ),
+            singleLine = true
+        )
 
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .background(MaterialTheme.colorScheme.secondary, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    stringResource(R.string.g), color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
-                )
-            }
-
-            AnimatedVisibility(
-                visible = !isLoading,
-                enter = expandHorizontally(
-                    expandFrom = Alignment.Start,
-                    animationSpec = tween(500)
-                ) + fadeIn(tween(500)),
-                exit = shrinkHorizontally(
-                    shrinkTowards = Alignment.Start,
-                    animationSpec = tween(500)
-                ) + fadeOut(tween(500))
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(modifier = Modifier.width(12.dp))
+            repeat(6) { index ->
+                val char = otpCode.getOrNull(index)?.toString() ?: ""
+                val isFocusedBox = index == otpCode.length || (otpCode.length == 6 && index == 5)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(
+                            width = if (isFocusedBox) 2.dp else 1.dp,
+                            color = if (isFocusedBox) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.outlineVariant,
+                            shape = RoundedCornerShape(14.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
                     Text(
-                        stringResource(R.string.sign_in_with_google),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 16.sp,
-                        maxLines = 1
+                        text = char,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -575,13 +933,15 @@ fun GoogleSignInButtonContent(isLoading: Boolean) {
 }
 
 @Composable
-fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, isLoading: Boolean) {
+fun InfoSheet(
+    onDone: (String, String) -> Unit,
+    onLogout: () -> Unit,
+    isLoading: Boolean
+) {
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
-    var phoneNumber by remember { mutableStateOf("") }
     var showErrorFirstName by remember { mutableStateOf(false) }
     var showErrorLastName by remember { mutableStateOf(false) }
-    var showErrorPhone by remember { mutableStateOf(false) }
 
     val continueShake = remember { Animatable(0f) }
     val coroutineScope = rememberCoroutineScope()
@@ -597,7 +957,9 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
         }
     }
 
-    val email = FirebaseAuth.getInstance().currentUser?.email ?: "Unknown Email"
+    val verifiedPhone = FirebaseAuth.getInstance().currentUser?.phoneNumber
+        ?.let { PhoneNumberUtils.formatForDisplay(it) }
+        ?.ifBlank { "Verified Phone" } ?: "Verified Phone"
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -615,7 +977,7 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = email,
+                text = verifiedPhone,
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 16.dp),
@@ -646,11 +1008,11 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
                 )
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(modifier = Modifier.weight(1f)) {
                 OutlinedTextField(
                     value = firstName,
@@ -664,7 +1026,8 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) }),
+                        onNext = { focusManager.moveFocus(FocusDirection.Next) }
+                    ),
                     shape = RoundedCornerShape(50.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -679,7 +1042,8 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
                     Text(
                         stringResource(R.string.enter_first_name),
                         color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp)
                     )
                 }
             }
@@ -694,9 +1058,8 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text(stringResource(R.string.last_name)) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(
-                        onNext = { focusManager.moveFocus(FocusDirection.Next) }),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                     shape = RoundedCornerShape(50.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -711,52 +1074,14 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
                     Text(
                         stringResource(R.string.enter_last_name),
                         color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp)
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 16.dp, top = 4.dp)
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
-        OutlinedTextField(
-            value = phoneNumber,
-            onValueChange = {
-                if (it.length <= 10) phoneNumber = it
-                showErrorPhone = false
-            },
-            isError = showErrorPhone,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(stringResource(R.string.phone_number)) },
-            leadingIcon = {
-                Text(
-                    stringResource(R.string.str_5417608170849053457),
-                    modifier = Modifier.padding(start = 16.dp, end = 8.dp),
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number, imeAction = ImeAction.Done
-            ),
-            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-            shape = RoundedCornerShape(50.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.secondary
-            )
-        )
-        if (showErrorPhone) {
-            Text(
-                text = if (phoneNumber.isEmpty()) "Enter phone number" else "Enter correct number",
-                color = MaterialTheme.colorScheme.error,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 16.dp, top = 4.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(32.dp))
+
+        Spacer(modifier = Modifier.height(26.dp))
         Button(
             onClick = {
                 var hasError = false
@@ -768,15 +1093,12 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
                     showErrorLastName = true
                     hasError = true
                 }
-                if (phoneNumber.length != 10) {
-                    showErrorPhone = true
-                    hasError = true
-                }
 
                 if (hasError) {
                     triggerShake(continueShake)
                 } else {
-                    onDone(firstName, lastName, phoneNumber)
+                    focusManager.clearFocus()
+                    onDone(firstName, lastName)
                 }
             },
             enabled = !isLoading,
@@ -787,11 +1109,20 @@ fun InfoSheet(onDone: (String, String, String) -> Unit, onLogout: () -> Unit, is
             shape = RoundedCornerShape(100.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.Black)
         ) {
-            Text(
-                stringResource(R.string.continue_action),
-                color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    strokeWidth = 2.5.dp,
+                    color = Color.White
+                )
+            } else {
+                Text(
+                    stringResource(R.string.continue_action),
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
         }
     }
 }

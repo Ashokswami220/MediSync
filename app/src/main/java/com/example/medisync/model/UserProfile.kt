@@ -25,7 +25,9 @@ data class UserProfile(
     val claimedByUid: String? = null,
     val previousUids: List<String> = emptyList(),
     val memberVitals: Map<String, MemberVitals> = emptyMap(),
-    val fcmToken: String = ""
+    val fcmToken: String = "",
+    val khata: KhataSummary = KhataSummary(),
+    val reports: ReportsSummary = ReportsSummary()
 )
 
 data class MemberVitals(

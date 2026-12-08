@@ -29,7 +29,7 @@
     <string name="continue_action">जारी रखें</string>
     <string name="cookie">कुकी</string>
     <string name="create_profile">प्रोफ़ाइल बनाएं</string>
-    <string name="create_a_placeholder_profile_t">उपयोगकर्ता द्वारा खाता बनाने से पहले दस्तावेज़ अपलोड करने के लिए एक प्लेसहोल्डर प्रोफ़ाइल बनाएं। उन्हें उनके फोन नंबर या ईमेल से लिंक करें।</string>
+    <string name="create_a_placeholder_profile_t">उपयोगकर्ता द्वारा लॉगिन करने से पहले रिपोर्ट अपलोड करने या खाता रखने के लिए फ़ोन नंबर से पूर्व-पंजीकृत प्रोफ़ाइल बनाएं।</string>
     <string name="data_account">डेटा और खाता</string>
     <string name="default_avatar">डिफ़ॉल्ट अवतार</string>
     <string name="delete">हटाएं</string>
@@ -92,7 +92,6 @@
     <string name="doctor">डॉक्टर</string>
     <string name="doctors">डॉक्टर</string>
     <string name="phone_number">फ़ोन नंबर</string>
-    <string name="phone_number_or_email_address">फ़ोन नंबर या ईमेल पता</string>
     <string name="pill">गोली</string>
     <string name="please_contact_support">कृपया सहायता से संपर्क करें।</string>
     <string name="pre_reg_users">पूर्व-पंजीकृत उपयोगकर्ता</string>
@@ -120,7 +119,6 @@
     <string name="share">साझा करें</string>
     <string name="shree_balaji_medical_labs">Shree BalaJi Medical &amp; Labs</string>
     <string name="sign_out">साइन आउट करें</string>
-    <string name="sign_in_with_google">Google के साथ साइन इन करें</string>
     <string name="skip">छोड़ें</string>
     <string name="success">सफलता</string>
     <string name="syringe">सिरिंज</string>
@@ -162,4 +160,82 @@
     <string name="clear_reports_subtitle">यह स्थान खाली करने के लिए आपके डिवाइस से डाउनलोड की गई रिपोर्ट को हटा देगा। आपकी रिपोर्ट डेटाबेस से नहीं हटाई जाएंगी और आप उन्हें कभी भी फिर से देख सकते हैं।</string>
     <string name="clear_downloaded_reports">स्थानीय रिपोर्ट साफ़ करें</string>
     <string name="clear_downloaded_reports_subtitle">डिवाइस पर डाउनलोड की गई सभी रिपोर्ट हटाएँ</string>
+
+    <!-- Phone OTP Auth -->
+    <string name="verify_otp">OTP\nसत्यापित करें</string>
+    <string name="verify_otp_inline">OTP सत्यापित करें</string>
+    <string name="mobile_number_title">मोबाइल नंबर</string>
+    <string name="enter_phone_subtitle">6 अंकों का OTP भेजा जाएगा</string>
+    <string name="send_otp">OTP भेजें</string>
+    <string name="otp_sent_to">भेजा गया 6 अंकों का OTP दर्ज करें</string>
+    <string name="change_number">बदलें</string>
+    <string name="verify_and_continue">सत्यापित करें और जारी रखें</string>
+    <string name="resend_otp_in_seconds">%1$d सेकंड में OTP फिर भेजें</string>
+    <string name="resend_otp">OTP फिर से भेजें</string>
+
+    <!-- Contacts Picker & Pre-registration -->
+    <string name="pre_registered_badge_hint">इस आइकन वाले उपयोगकर्ता पूर्व-पंजीकृत हैं</string>
+    <string name="pick_from_contacts">कॉन्टैक्ट्स से चुनें</string>
+    <string name="or_enter_manually">या स्वयं दर्ज करें</string>
+
+    <!-- Khata -->
+    <string name="khata">खाता</string>
+    <string name="khata_balance">खाता शेष</string>
+    <string name="khata_pending_due">बकाया</string>
+    <string name="khata_advance">अग्रिम</string>
+    <string name="khata_settled">चुकता</string>
+    <string name="khata_due_short">बकाया</string>
+    <string name="open_khata">खाता खोलें</string>
+    <string name="khata_filter_active">सक्रिय</string>
+    <string name="khata_filter_pending">बकाया</string>
+    <string name="khata_filter_settled">चुकता</string>
+    <string name="khata_filter_all">सभी</string>
+    <string name="no_khata_customers_yet">कोई खाता ग्राहक नहीं मिला</string>
+    <string name="tap_plus_to_add_khata_customer">कॉन्टैक्ट्स या मौजूदा मरीज़ से ग्राहक जोड़ने के लिए + दबाएं</string>
+    <string name="add_khata_customer">खाते में ग्राहक जोड़ें</string>
+    <string name="new_customer_contacts_or_manual">नया ग्राहक (कॉन्टैक्ट्स / मैनुअल)</string>
+    <string name="new_customer_unified_hint">खाता और मेडिकल रिपोर्ट दोनों के लिए प्रोफ़ाइल बनती है</string>
+    <string name="select_existing_patient">मौजूदा मरीज़ चुनें</string>
+    <string name="select_existing_patient_hint">MediSync में पहले से मौजूद ग्राहक के लिए खाता शुरू करें</string>
+    <string name="add_customer">ग्राहक जोड़ें</string>
+    <string name="you_will_get">आपको लेना है</string>
+    <string name="total_received">कुल प्राप्त</string>
+    <string name="total_debt_given">कुल उधार दिया</string>
+    <string name="net_balance">कुल शेष</string>
+    <string name="you_gave_debt">+ उधार दिया</string>
+    <string name="you_got_received">+ राशि प्राप्त</string>
+    <string name="add_debt_title">उधार जोड़ें (दिया)</string>
+    <string name="add_received_title">राशि प्राप्त (जमा)</string>
+    <string name="amount_rupees">राशि</string>
+    <string name="entry_note_optional">विवरण / सामान (वैकल्पिक)</string>
+    <string name="payment_mode">भुगतान माध्यम</string>
+    <string name="send_update_on_whatsapp">WhatsApp पर अपडेट भेजें</string>
+    <string name="opens_whatsapp_with_receipt">तैयार संदेश के साथ WhatsApp खुलता है</string>
+    <string name="save_debt_entry">उधार सहेजें</string>
+    <string name="save_received_entry">प्राप्त राशि सहेजें</string>
+    <string name="send_whatsapp_reminder">WhatsApp रिमाइंडर भेजें</string>
+    <string name="no_khata_entries_yet">अभी कोई प्रविष्टि नहीं है। उधार या प्राप्त राशि जोड़ने के लिए नीचे टैप करें।</string>
+    <string name="delete_khata_entry">प्रविष्टि हटाएं</string>
+    <string name="delete_khata_entry_confirm">क्या आप %1$s की यह प्रविष्टि हटाना चाहते हैं? शेष राशि स्वतः अपडेट हो जाएगी।</string>
+    <string name="khata_debt_badge">उधार</string>
+    <string name="khata_received_badge">जमा</string>
+
+    <!-- Multi-select Contacts & Patients -->
+    <string name="pick_multiple_from_contacts">कॉन्टैक्ट्स से चुनें (एक से अधिक)</string>
+    <string name="import_multiple_from_contacts">फ़ोन कॉन्टैक्ट्स से जोड़ें</string>
+    <string name="select_contacts">कॉन्टैक्ट्स चुनें</string>
+    <string name="select_existing_patients">मौजूदा मरीज़ चुनें</string>
+    <string name="enter_manually">स्वयं दर्ज करें</string>
+    <string name="enter_manually_hint">ग्राहक का नाम और फ़ोन नंबर लिखें</string>
+    <string name="tap_contacts_to_select_multiple">एक साथ कई कॉन्टैक्ट्स चुनने के लिए टैप करें</string>
+    <string name="tap_patients_to_select_multiple">खाते में एक साथ कई मरीज़ जोड़ने के लिए टैप करें</string>
+    <string name="selected_count_format">%1$d चयनित</string>
+    <string name="search_contacts_hint">नाम या फ़ोन से कॉन्टैक्ट खोजें…</string>
+    <string name="select_all">सभी चुनें</string>
+    <string name="deselect_all">सभी हटाएं</string>
+    <string name="no_contacts_found">वैध फ़ोन नंबर वाला कोई कॉन्टैक्ट नहीं मिला</string>
+    <string name="already_added">जुड़ा हुआ</string>
+    <string name="already_in_khata">खाते में है</string>
+    <string name="add_selected_count">%1$d कॉन्टैक्ट्स जोड़ें</string>
+    <string name="add_selected_to_khata_count">खाते में %1$d जोड़ें</string>
 </resources>

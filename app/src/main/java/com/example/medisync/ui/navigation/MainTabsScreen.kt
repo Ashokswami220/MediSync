@@ -25,6 +25,7 @@ import com.example.medisync.ui.components.GlassNavBar
 import com.example.medisync.ui.screens.admin.AdminHomeScreen
 import com.example.medisync.ui.screens.admin.UploadDataDialog
 import com.example.medisync.ui.screens.admin.UserListScreen
+import com.example.medisync.ui.screens.admin.khata.AdminKhataScreen
 import com.example.medisync.ui.screens.common.DeleteActionMode
 import com.example.medisync.ui.screens.common.ProfileViewModel
 import com.example.medisync.ui.screens.common.SettingsScreen
@@ -52,6 +53,7 @@ fun MainTabsScreen(
     onNavigateToReportDetail: (name: String, url: String) -> Unit,
     onNavigateToUserDetail: (uid: String) -> Unit,
     onNavigateToUserProfile: (uid: String) -> Unit,
+    onNavigateToKhataDetail: (uid: String) -> Unit,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToEditContacts: () -> Unit,
     onNavigateToDeleteAction: (mode: DeleteActionMode) -> Unit,
@@ -74,7 +76,7 @@ fun MainTabsScreen(
     var uploadButtonCenter by remember { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(currentRole) {
-        if (currentRole == UserRole.USER && (currentTabRoute == Routes.ADMIN_HOME || currentTabRoute == Routes.USER_LIST)) {
+        if (currentRole == UserRole.USER && (currentTabRoute == Routes.ADMIN_HOME || currentTabRoute == Routes.USER_LIST || currentTabRoute == Routes.ADMIN_KHATA)) {
             currentTabRoute = Routes.USER_HOME
         } else if (currentRole == UserRole.ADMIN && (currentTabRoute == Routes.USER_HOME || currentTabRoute == Routes.USER_REPORTS)) {
             currentTabRoute = Routes.ADMIN_HOME
@@ -148,6 +150,30 @@ fun MainTabsScreen(
                                 UserListScreen(
                                     onNavigateToUserDetail = onNavigateToUserDetail,
                                     onNavigateToUserProfile = onNavigateToUserProfile
+                                )
+                            } else {
+                                UserHomeScreen(
+                                    onNavigateToReportDetail = onNavigateToReportDetail,
+                                    onNavigateToReports = { currentTabRoute = Routes.USER_REPORTS },
+                                    selectedMember = selectedHomeMember,
+                                    onMemberSelected = onHomeMemberSelected,
+                                    members = displayMembers,
+                                    bloodPressure = bloodPressure,
+                                    bloodType = bloodType,
+                                    bloodSugar = bloodSugar,
+                                    bloodTypeLastUpdated = bloodTypeLastUpdated,
+                                    bloodPressureLastUpdated = bloodPressureLastUpdated,
+                                    bloodSugarLastUpdated = bloodSugarLastUpdated,
+                                    onNavigateToLogin = onNavigateToLogin,
+                                    onRefreshProfile = { profileViewModel.loadProfile() }
+                                )
+                            }
+                        }
+
+                        Routes.ADMIN_KHATA -> {
+                            if (currentRole == UserRole.ADMIN) {
+                                AdminKhataScreen(
+                                    onNavigateToKhataDetail = onNavigateToKhataDetail
                                 )
                             } else {
                                 UserHomeScreen(

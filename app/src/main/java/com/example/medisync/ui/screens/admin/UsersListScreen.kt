@@ -107,8 +107,7 @@ fun UserListScreen(
         if (searchQuery.isNotBlank()) {
             result = result.filter {
                 it.name.contains(searchQuery, ignoreCase = true) ||
-                        it.phoneNumber.contains(searchQuery) ||
-                        it.email.contains(searchQuery, ignoreCase = true)
+                        it.phoneNumber.contains(searchQuery, ignoreCase = true)
             }
         }
         when (selectedFilter) {
@@ -393,16 +392,30 @@ fun UserListScreen(
     }
 
     if (showCreateUserSheet) {
+        val existingNormalizedPhones = remember(users) {
+            users.mapNotNull {
+                com.example.medisync.utils.PhoneNumberUtils.normalizeToE164(it.phoneNumber)
+            }.toSet()
+        }
         CreateUserBottomSheet(
             onDismiss = { showCreateUserSheet = false },
-            onCreate = { firstName, lastName, contactMethod, contactValue ->
+            onCreate = { firstName, lastName, phoneNumberE164 ->
                 viewModel.createPlaceholderUser(
-                    firstName, lastName, contactMethod, contactValue
+                    firstName, lastName, phoneNumberE164
                 ) { success, msg ->
                     GlobalToastManager.showToast(message = msg)
                     if (success) {
                         showCreateUserSheet = false
                         viewModel.fetchUsers() // Refresh list
+                    }
+                }
+            },
+            alreadyAddedPhones = existingNormalizedPhones,
+            onCreateMultiple = { selectedContacts ->
+                viewModel.createPlaceholderUsersBatch(selectedContacts) { success, msg ->
+                    GlobalToastManager.showToast(message = msg)
+                    if (success) {
+                        showCreateUserSheet = false
                     }
                 }
             },

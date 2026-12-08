@@ -1,6 +1,5 @@
 package com.example.medisync.di
 
-import android.app.Application
 import androidx.room.Room
 import com.example.medisync.data.SettingsManager
 import com.example.medisync.data.local.room.MediSyncDatabase
@@ -10,12 +9,16 @@ import com.example.medisync.repo.ConfigRepository
 import com.example.medisync.repo.ConfigRepositoryImpl
 import com.example.medisync.repo.DocumentRepository
 import com.example.medisync.repo.DocumentRepositoryImpl
+import com.example.medisync.repo.KhataRepository
+import com.example.medisync.repo.KhataRepositoryImpl
 import com.example.medisync.repo.UserRepository
 import com.example.medisync.repo.UserRepositoryImpl
 import com.example.medisync.ui.screens.admin.AdminHomeViewModel
 import com.example.medisync.ui.screens.admin.AdminUserProfileViewModel
 import com.example.medisync.ui.screens.admin.UserDetailViewModel
 import com.example.medisync.ui.screens.admin.UserListViewModel
+import com.example.medisync.ui.screens.admin.khata.AdminKhataViewModel
+import com.example.medisync.ui.screens.admin.khata.KhataDetailViewModel
 import com.example.medisync.ui.screens.auth.AuthViewModel
 import com.example.medisync.ui.screens.common.ConfigViewModel
 import com.example.medisync.ui.screens.common.ProfileViewModel
@@ -49,17 +52,20 @@ val appModule = module {
     single<UserRepository> { UserRepositoryImpl(get(), get(), get()) }
     single<DocumentRepository> { DocumentRepositoryImpl(get()) }
     single<ConfigRepository> { ConfigRepositoryImpl(get()) }
+    single<KhataRepository> { KhataRepositoryImpl(get(), get()) }
 
     // Settings
     single { SettingsManager(androidContext()) }
 
     // ViewModels
-    viewModel { AuthViewModel(get(), get(), androidContext() as Application, get()) }
-    viewModel { ProfileViewModel(get(), get(), get()) }
+    viewModel { AuthViewModel(get(), get(), get()) }
+    viewModel { ProfileViewModel(get(), get(), get(), get()) }
     viewModel { UserListViewModel(get(), get(), get()) }
     viewModel { UserDetailViewModel(get(), get()) }
     viewModel { AdminUserProfileViewModel(get()) }
     viewModel { ReportsViewModel(get(), get()) }
     viewModel { ConfigViewModel(get()) }
     viewModel { AdminHomeViewModel(get(), get()) }
+    viewModel { AdminKhataViewModel(get(), get(), get()) }
+    viewModel { KhataDetailViewModel(get(), get()) }
 }

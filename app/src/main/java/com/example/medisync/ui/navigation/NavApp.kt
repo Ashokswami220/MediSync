@@ -41,6 +41,7 @@ import com.example.medisync.ui.components.UploadProgressToast
 import com.example.medisync.ui.screens.admin.AdminEditContactsScreen
 import com.example.medisync.ui.screens.admin.UserDetailScreen
 import com.example.medisync.ui.screens.admin.UserProfileScreen
+import com.example.medisync.ui.screens.admin.khata.KhataDetailScreen
 import com.example.medisync.ui.screens.auth.AuthFlowScreen
 import com.example.medisync.ui.screens.auth.AuthState
 import com.example.medisync.ui.screens.auth.AuthViewModel
@@ -110,7 +111,7 @@ fun NavApp(
 
     LaunchedEffect(authState) {
         if (authState is AuthState.NeedsInfo) {
-            if (currentRoute != Routes.LOGIN) {
+            if (currentRoute != Routes.LOGIN && currentRoute != Routes.AUTH_FLOW) {
                 navController.navigate(Routes.LOGIN) {
                     popUpTo(navController.graph.id) { inclusive = true }
                 }
@@ -120,17 +121,19 @@ fun NavApp(
         }
     }
 
-    LaunchedEffect(profileState) {
-        if (profileState is ProfileState.Deleted) {
+    LaunchedEffect(profileState, authState, currentRoute) {
+        if (profileState is ProfileState.Deleted &&
+            authState !is AuthState.NeedsInfo &&
+            currentRoute != Routes.LOGIN &&
+            currentRoute != Routes.AUTH_FLOW
+        ) {
             GlobalToastManager.showToast(
                 "Your account was deleted by an admin",
                 Icons.Default.Error
             )
             authViewModel.signOut()
-            if (currentRoute != Routes.LOGIN) {
-                navController.navigate(Routes.LOGIN) {
-                    popUpTo(navController.graph.id) { inclusive = true }
-                }
+            navController.navigate(Routes.LOGIN) {
+                popUpTo(navController.graph.id) { inclusive = true }
             }
         }
     }
@@ -325,6 +328,7 @@ fun NavApp(
                     val settingsManager = koinInject<SettingsManager>()
 
                     AuthFlowScreen(
+                        viewModel = authViewModel,
                         onNavigateNext = {
                             coroutineScope.launch {
                                 settingsManager.setOnboardingCompleted(true)
@@ -364,6 +368,10 @@ fun NavApp(
                         onNavigateToUserProfile = { uid ->
                             selectedUserUid = uid
                             navigateToDest(Routes.ADMIN_USER_PROFILE)
+                        },
+                        onNavigateToKhataDetail = { uid ->
+                            selectedUserUid = uid
+                            navigateToDest(Routes.KHATA_DETAIL)
                         },
                         onNavigateToEditProfile = { navigateToDest(Routes.EDIT_PROFILE) },
                         onNavigateToEditContacts = { navigateToDest(Routes.ADMIN_EDIT_CONTACTS) },
@@ -410,7 +418,25 @@ fun NavApp(
                     if (currentRole == UserRole.ADMIN) {
                         UserProfileScreen(
                             userUid = selectedUserUid,
-                            onBackClick = { navController.popBackStack() }
+                            onBackClick = { navController.popBackStack() },
+                            onOpenKhata = { uid ->
+                                selectedUserUid = uid
+                                navigateToDest(Routes.KHATA_DETAIL)
+                            }
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    }
+                }
+                composable(route = Routes.KHATA_DETAIL) {
+                    if (currentRole == UserRole.ADMIN) {
+                        KhataDetailScreen(
+                            userUid = selectedUserUid,
+                            onBackClick = { navController.popBackStack() },
+                            onNavigateToUserReports = { uid ->
+                                selectedUserUid = uid
+                                navigateToDest(Routes.USER_DETAIL)
+                            }
                         )
                     } else {
                         LaunchedEffect(Unit) { navController.popBackStack() }

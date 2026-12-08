@@ -1,26 +1,22 @@
 package com.example.medisync.ui.screens.auth
 
-import android.app.Application
-import android.content.Context
+import android.app.Activity
 import android.util.Log
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.GetCredentialException
-import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.medisync.R
-import com.example.medisync.model.UserProfile
-import com.example.medisync.repo.AuthRepository
-import com.example.medisync.repo.UserRepository
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.messaging.FirebaseMessaging
 import com.example.medisync.data.SettingsManager
+import com.example.medisync.model.UserProfile
+import com.example.medisync.model.UserRole
+import com.example.medisync.repo.AuthRepository
+import com.example.medisync.repo.PhoneAuthEvent
+import com.example.medisync.repo.UserRepository
+import com.example.medisync.utils.PhoneNumberUtils
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,16 +33,28 @@ sealed class AuthState {
     data class Error(val message: String) : AuthState()
 }
 
+data class OtpSession(
+    val phoneE164: String,
+    val verificationId: String,
+    val resendSecondsLeft: Int = 60
+)
+
 class AuthViewModel(
     private val authRepo: AuthRepository,
     private val userRepo: UserRepository,
-    private val application: Application,
     private val settingsManager: SettingsManager
 ) : ViewModel() {
 
-    private val credentialManager = CredentialManager.create(application)
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    private val _otpSession = MutableStateFlow<OtpSession?>(null)
+    val otpSession: StateFlow<OtpSession?> = _otpSession.asStateFlow()
+
+    private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
+    private var verificationJob: Job? = null
+    private var resendTimerJob: Job? = null
+
     fun checkInitialAuthState() {
         if (_authState.value != AuthState.Idle) return
         viewModelScope.launch {
@@ -54,7 +62,7 @@ class AuthViewModel(
             try {
                 val currentUser = authRepo.getCurrentUserSync()
                 if (currentUser != null) {
-                    checkIfUserNeedsInfo(currentUser)
+                    handleAuthenticatedUser(currentUser, fromInitialCheck = true)
                 } else {
                     _authState.value = AuthState.LoggedOut
                 }
@@ -68,7 +76,19 @@ class AuthViewModel(
         _authState.value = AuthState.Idle
     }
 
+    fun changePhoneNumber() {
+        verificationJob?.cancel()
+        resendTimerJob?.cancel()
+        resendToken = null
+        _otpSession.value = null
+        _authState.value = AuthState.Idle
+    }
+
     fun signOut() {
+        verificationJob?.cancel()
+        resendTimerJob?.cancel()
+        resendToken = null
+        _otpSession.value = null
         _authState.value = AuthState.LoggedOut
         viewModelScope.launch {
             authRepo.signOut()
@@ -76,107 +96,229 @@ class AuthViewModel(
         }
     }
 
-    fun signInWithGoogle(context: Context) {
-        viewModelScope.launch {
-            _authState.value = AuthState.Loading
-            try {
-                val googleIdOption: GetGoogleIdOption = GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(application.getString(R.string.default_web_client_id))
-                    .setAutoSelectEnabled(false)
-                    .build()
+    fun sendOtp(activity: Activity, rawPhone: String) {
+        val e164 = PhoneNumberUtils.normalizeToE164(rawPhone)
+        if (e164 == null) {
+            _authState.value = AuthState.Error("Please enter a valid 10-digit phone number")
+            return
+        }
+        resendToken = null
+        startPhoneVerification(activity, e164, token = null)
+    }
 
-                val request: GetCredentialRequest = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleIdOption)
-                    .build()
+    fun resendOtp(activity: Activity) {
+        val session = _otpSession.value ?: return
+        if (session.resendSecondsLeft > 0) return
+        startPhoneVerification(activity, session.phoneE164, token = resendToken)
+    }
 
-                val result = credentialManager.getCredential(
-                    request = request,
-                    context = context,
-                )
+    private fun startPhoneVerification(
+        activity: Activity,
+        phoneE164: String,
+        token: PhoneAuthProvider.ForceResendingToken?
+    ) {
+        verificationJob?.cancel()
+        _authState.value = AuthState.Loading
 
-                val credential = result.credential
-                if (credential is CustomCredential &&
-                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                ) {
-                    val googleIdTokenCredential =
-                        GoogleIdTokenCredential.createFrom(credential.data)
-                    val idToken = googleIdTokenCredential.idToken
+        verificationJob = viewModelScope.launch {
+            authRepo.verifyPhoneNumber(activity, phoneE164, token)
+                .collect { event ->
+                    when (event) {
+                        is PhoneAuthEvent.CodeSent -> {
+                            resendToken = event.resendToken
+                            _otpSession.value = OtpSession(
+                                phoneE164 = phoneE164,
+                                verificationId = event.verificationId,
+                                resendSecondsLeft = 60
+                            )
+                            _authState.value = AuthState.Idle
+                            startResendCountdown()
+                        }
 
-                    // Auth with Firebase
-                    val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
-                    val user = authRepo.signInWithCredential(firebaseCredential)
-                    if (user != null) {
-                        checkIfUserNeedsInfo(user)
-                    } else {
-                        _authState.value = AuthState.Error("Firebase Auth failed.")
+                        is PhoneAuthEvent.VerificationCompleted -> {
+                            signInWithPhoneCredential(event.credential)
+                        }
+
+                        is PhoneAuthEvent.VerificationFailed -> {
+                            Log.e("AuthViewModel", "Phone auth failed: ${event.message}")
+                            _authState.value = AuthState.Error(event.message)
+                        }
                     }
-                } else {
-                    _authState.value = AuthState.Error("Unexpected credential type.")
                 }
-            } catch (e: GetCredentialCancellationException) {
-                Log.e("AuthViewModel", "User cancelled Google Sign In", e)
-                _authState.value = AuthState.Error("You cancelled the selector")
-            } catch (e: NoCredentialException) {
-                Log.e("AuthViewModel", "No credentials available", e)
-                _authState.value = AuthState.Error("Credentials not available, please try again.")
-            } catch (e: GetCredentialException) {
-                Log.e("AuthViewModel", "Credential Manager Error", e)
-                _authState.value = AuthState.Error(e.localizedMessage ?: "Google Sign In Failed")
-            } catch (e: Exception) {
-                Log.e("AuthViewModel", "Google Sign In Failed", e)
-                _authState.value = AuthState.Error(e.localizedMessage ?: "Unknown error occurred")
+        }
+    }
+
+    private fun startResendCountdown() {
+        resendTimerJob?.cancel()
+        resendTimerJob = viewModelScope.launch {
+            var remaining = 60
+            while (remaining > 0) {
+                delay(1000L)
+                remaining -= 1
+                _otpSession.value = _otpSession.value?.copy(resendSecondsLeft = remaining)
             }
         }
     }
 
-    private suspend fun checkIfUserNeedsInfo(user: FirebaseUser) {
+    fun verifyOtp(otpCode: String) {
+        val cleanOtp = otpCode.filter { it.isDigit() }
+        if (cleanOtp.length != 6) {
+            _authState.value = AuthState.Error("Please enter the 6-digit OTP")
+            return
+        }
+        val session = _otpSession.value
+        if (session == null) {
+            _authState.value = AuthState.Error("OTP session expired. Please request a new code.")
+            return
+        }
+
+        val credential = authRepo.buildPhoneCredential(session.verificationId, cleanOtp)
+        viewModelScope.launch {
+            signInWithPhoneCredential(credential)
+        }
+    }
+
+    private suspend fun signInWithPhoneCredential(credential: PhoneAuthCredential) {
+        _authState.value = AuthState.Loading
         try {
+            val user = authRepo.signInWithCredential(credential)
+            if (user != null) {
+                verificationJob?.cancel()
+                resendTimerJob?.cancel()
+                handleAuthenticatedUser(user, fromInitialCheck = false)
+            } else {
+                _authState.value = AuthState.Error("Authentication failed. Please try again.")
+            }
+        } catch (e: Exception) {
+            Log.e("AuthViewModel", "OTP sign-in failed", e)
+            val msg = when {
+                e.message?.contains("invalid", ignoreCase = true) == true ->
+                    "Invalid OTP code. Please check and try again."
+                e.message?.contains("expired", ignoreCase = true) == true ->
+                    "OTP expired. Please request a new code."
+                else -> e.localizedMessage ?: "Verification failed"
+            }
+            _authState.value = AuthState.Error(msg)
+        }
+    }
+
+    private suspend fun handleAuthenticatedUser(user: FirebaseUser, fromInitialCheck: Boolean) {
+        try {
+            val verifiedPhone = PhoneNumberUtils.normalizeToE164(user.phoneNumber ?: "")
+                ?: user.phoneNumber.orEmpty()
+
             val result = userRepo.getUserProfileSync(user.uid)
-            val profile = result.getOrNull()
-            if (profile == null) {
-                val hasCompleted = settingsManager.hasCompletedProfileFlow.first()
-                if (hasCompleted) {
-                    signOut()
+            val existingProfile = result.getOrNull()
+
+            if (existingProfile != null) {
+                if (existingProfile.firstName.isBlank()) {
+                    _otpSession.value = null
+                    _authState.value = AuthState.NeedsInfo
                     return
                 }
-                _authState.value = AuthState.NeedsInfo
-            } else if (profile.firstName.isEmpty() || profile.phoneNumber.isEmpty()) {
-                _authState.value = AuthState.NeedsInfo
-            } else {
+
                 val updates = mutableMapOf<String, Any>()
-                if (profile.email.isEmpty() && !user.email.isNullOrEmpty()) {
-                    updates["email"] = user.email!!
+                if (verifiedPhone.isNotBlank() && existingProfile.phoneNumber != verifiedPhone) {
+                    updates["phoneNumber"] = verifiedPhone
                 }
-                if (profile.avatarUrl.isEmpty() && user.photoUrl != null) {
-                    updates["avatarUrl"] = user.photoUrl.toString()
-                }
-                val fcmToken = try {
-                    FirebaseMessaging.getInstance().token.await()
-                } catch (_: Exception) {
-                    null
-                }
-                if (fcmToken != null && profile.fcmToken != fcmToken) {
+                val fcmToken = fetchFcmToken()
+                if (fcmToken.isNotBlank() && existingProfile.fcmToken != fcmToken) {
                     updates["fcmToken"] = fcmToken
                 }
                 if (updates.isNotEmpty()) {
                     userRepo.updateUserProfile(user.uid, updates)
                 }
+
+                settingsManager.setUserRole(existingProfile.role.name)
                 settingsManager.setHasCompletedProfile(true)
+                _otpSession.value = null
                 _authState.value = AuthState.Success
+                return
             }
+
+            // No profile at user.uid yet. Check for pre-registered placeholder by verified phone.
+            val placeholder = if (verifiedPhone.isNotBlank()) {
+                userRepo.findPlaceholder(verifiedPhone)
+            } else {
+                null
+            }
+
+            if (placeholder != null) {
+                // Zero-prompt silent auto-claim: carry over name, members, memberVitals, vitals, khata & reports!
+                Log.d("MediSync", "Auto-claiming placeholder ${placeholder.uid} for ${user.uid}")
+                val fullName = "${placeholder.firstName} ${placeholder.lastName}".trim()
+                    .ifBlank { "User" }
+                val fcmToken = fetchFcmToken()
+
+                val claimedProfile = UserProfile(
+                    uid = user.uid,
+                    firstName = placeholder.firstName.ifBlank { "User" },
+                    lastName = placeholder.lastName,
+                    phoneNumber = verifiedPhone.ifBlank { placeholder.phoneNumber },
+                    role = UserRole.USER,
+                    bloodType = placeholder.bloodType,
+                    bloodPressure = placeholder.bloodPressure,
+                    bloodSugar = placeholder.bloodSugar,
+                    bloodTypeLastUpdated = placeholder.bloodTypeLastUpdated,
+                    bloodPressureLastUpdated = placeholder.bloodPressureLastUpdated,
+                    bloodSugarLastUpdated = placeholder.bloodSugarLastUpdated,
+                    members = placeholder.members,
+                    memberVitals = placeholder.memberVitals,
+                    documents = placeholder.documents,
+                    khata = placeholder.khata,
+                    reports = placeholder.reports,
+                    previousUids = listOf(placeholder.uid),
+                    fcmToken = fcmToken
+                )
+
+                // 1. Create real profile FIRST while placeholder still exists (so Firestore rules verify khata)
+                val createResult = userRepo.createUserProfile(claimedProfile)
+                if (createResult.isFailure) {
+                    _authState.value = AuthState.Error(
+                        createResult.exceptionOrNull()?.localizedMessage
+                            ?: "Failed to activate your pre-registered profile."
+                    )
+                    return
+                }
+
+                // 2. Re-link documents & clean up placeholder doc
+                userRepo.claimPlaceholder(
+                    placeholderUid = placeholder.uid,
+                    realUserUid = user.uid,
+                    realUserName = fullName,
+                    verifiedPhoneE164 = verifiedPhone
+                )
+
+                settingsManager.setUserRole(UserRole.USER.name)
+                settingsManager.setHasCompletedProfile(true)
+                _otpSession.value = null
+                _authState.value = AuthState.Success
+                return
+            }
+
+            // If checking on cold start and user had completed profile previously, admin deleted their account
+            if (fromInitialCheck) {
+                val hasCompleted = settingsManager.hasCompletedProfileFlow.first()
+                if (hasCompleted) {
+                    signOut()
+                    return
+                }
+            }
+
+            // Brand-new self-registering user: ask for First Name & Last Name only
+            _otpSession.value = null
+            _authState.value = AuthState.NeedsInfo
         } catch (e: Exception) {
+            Log.e("AuthViewModel", "handleAuthenticatedUser failed", e)
             _authState.value = AuthState.Error(e.message ?: "Failed to read user data")
         }
     }
 
-    fun completeProfile(firstName: String, lastName: String, phoneNumber: String) {
-        if (firstName.trim().length < 2) {
+    fun completeProfile(firstName: String, lastName: String) {
+        val cleanFirst = firstName.trim()
+        val cleanLast = lastName.trim()
+        if (cleanFirst.length < 2) {
             _authState.value = AuthState.Error("First name must be at least 2 characters")
-            return
-        }
-        if (phoneNumber.trim().length < 10) {
-            _authState.value = AuthState.Error("Please enter a valid phone number (min 10 digits)")
             return
         }
 
@@ -184,102 +326,82 @@ class AuthViewModel(
             _authState.value = AuthState.Loading
             try {
                 val currentUser = authRepo.getCurrentUserSync()
-                if (currentUser != null) {
-                    val realUserName = "$firstName $lastName".trim()
-                    val firebaseUid = currentUser.uid
-                    val emailToCheck = currentUser.email ?: ""
+                if (currentUser == null) {
+                    _authState.value = AuthState.Error("No authenticated user found.")
+                    return@launch
+                }
 
-                    Log.d(
-                        "MediSync",
-                        "completeProfile: firebaseUid=$firebaseUid, phone=$phoneNumber, email=$emailToCheck"
+                val verifiedPhone = PhoneNumberUtils.normalizeToE164(currentUser.phoneNumber ?: "")
+                    ?: currentUser.phoneNumber.orEmpty()
+                val fcmToken = fetchFcmToken()
+
+                // Double-check placeholder just in case one was added right before saving
+                val placeholder = if (verifiedPhone.isNotBlank()) {
+                    userRepo.findPlaceholder(verifiedPhone)
+                } else null
+
+                val newProfile = if (placeholder != null) {
+                    UserProfile(
+                        uid = currentUser.uid,
+                        firstName = cleanFirst,
+                        lastName = cleanLast,
+                        phoneNumber = verifiedPhone,
+                        role = UserRole.USER,
+                        bloodType = placeholder.bloodType,
+                        bloodPressure = placeholder.bloodPressure,
+                        bloodSugar = placeholder.bloodSugar,
+                        bloodTypeLastUpdated = placeholder.bloodTypeLastUpdated,
+                        bloodPressureLastUpdated = placeholder.bloodPressureLastUpdated,
+                        bloodSugarLastUpdated = placeholder.bloodSugarLastUpdated,
+                        members = placeholder.members,
+                        memberVitals = placeholder.memberVitals,
+                        documents = placeholder.documents,
+                        khata = placeholder.khata,
+                        reports = placeholder.reports,
+                        previousUids = listOf(placeholder.uid),
+                        fcmToken = fcmToken
                     )
+                } else {
+                    UserProfile(
+                        uid = currentUser.uid,
+                        firstName = cleanFirst,
+                        lastName = cleanLast,
+                        phoneNumber = verifiedPhone,
+                        role = UserRole.USER,
+                        fcmToken = fcmToken
+                    )
+                }
 
-                    // 1. BEFORE creating anything, check for a placeholder
-                    val placeholderByPhone = userRepo.findPlaceholder(phoneNumber)
-                    val placeholderByEmail =
-                        if (emailToCheck.isNotBlank()) userRepo.findPlaceholder(
-                            emailToCheck
-                        ) else null
-                    val placeholder = placeholderByPhone ?: placeholderByEmail
-
-                    // 2. If placeholder found — claim it (transfer docs, delete old)
+                val result = userRepo.createUserProfile(newProfile)
+                if (result.isSuccess) {
                     if (placeholder != null) {
-                        Log.d(
-                            "MediSync",
-                            "Placeholder FOUND: uid=${placeholder.uid}, name=${placeholder.firstName} ${placeholder.lastName}"
-                        )
-
-                        // Claim: transfers all documents and deletes old placeholder
                         userRepo.claimPlaceholder(
                             placeholderUid = placeholder.uid,
-                            realUserUid = firebaseUid,
-                            realUserName = realUserName
+                            realUserUid = currentUser.uid,
+                            realUserName = "$cleanFirst $cleanLast".trim(),
+                            verifiedPhoneE164 = verifiedPhone
                         )
-
-                        // Build profile: user's name + placeholder's medical data
-                        val newProfile = UserProfile(
-                            uid = firebaseUid,
-                            firstName = firstName,
-                            lastName = lastName,
-                            phoneNumber = phoneNumber,
-                            email = emailToCheck,
-                            avatarUrl = currentUser.photoUrl?.toString() ?: "",
-                            // Carry over placeholder's data
-                            members = placeholder.members,
-                            bloodType = placeholder.bloodType,
-                            bloodPressure = placeholder.bloodPressure,
-                            bloodSugar = placeholder.bloodSugar,
-                            previousUids = listOf(placeholder.uid),
-                            fcmToken = try {
-                                FirebaseMessaging.getInstance().token.await()
-                            } catch (_: Exception) {
-                                ""
-                            }
-                        )
-
-                        val result = userRepo.createUserProfile(newProfile)
-                        if (result.isSuccess) {
-                            Log.d(
-                                "MediSync", "Profile created with placeholder data at $firebaseUid"
-                            )
-                            settingsManager.setHasCompletedProfile(true)
-                            _authState.value = AuthState.Success
-                        } else {
-                            _authState.value = AuthState.Error("Failed to save profile.")
-                        }
-                    } else {
-                        // 3. No placeholder — create fresh profile
-                        Log.d("MediSync", "No placeholder found, creating fresh profile")
-
-                        val newProfile = UserProfile(
-                            uid = firebaseUid,
-                            firstName = firstName,
-                            lastName = lastName,
-                            phoneNumber = phoneNumber,
-                            email = emailToCheck,
-                            avatarUrl = currentUser.photoUrl?.toString() ?: "",
-                            fcmToken = try {
-                                FirebaseMessaging.getInstance().token.await()
-                            } catch (_: Exception) {
-                                ""
-                            }
-                        )
-
-                        val result = userRepo.createUserProfile(newProfile)
-                        if (result.isSuccess) {
-                            settingsManager.setHasCompletedProfile(true)
-                            _authState.value = AuthState.Success
-                        } else {
-                            _authState.value = AuthState.Error("Failed to save profile.")
-                        }
                     }
+                    settingsManager.setUserRole(UserRole.USER.name)
+                    settingsManager.setHasCompletedProfile(true)
+                    _authState.value = AuthState.Success
                 } else {
-                    _authState.value = AuthState.Error("No authenticated user found.")
+                    _authState.value = AuthState.Error(
+                        result.exceptionOrNull()?.localizedMessage ?: "Failed to save profile."
+                    )
                 }
             } catch (e: Exception) {
                 Log.e("MediSync", "completeProfile FAILED", e)
                 _authState.value = AuthState.Error(e.message ?: "Failed to complete profile")
             }
+        }
+    }
+
+    private suspend fun fetchFcmToken(): String {
+        return try {
+            FirebaseMessaging.getInstance().token.await()
+        } catch (_: Exception) {
+            ""
         }
     }
 }

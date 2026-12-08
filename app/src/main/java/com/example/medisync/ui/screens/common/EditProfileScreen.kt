@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Button
@@ -66,7 +65,7 @@ import com.example.medisync.model.UserRole
 import com.example.medisync.ui.components.AdConfig.richAdId
 import com.example.medisync.ui.components.UserAvatar
 import com.example.medisync.utils.GlobalToastManager
-import com.google.firebase.auth.FirebaseAuth
+import com.example.medisync.utils.PhoneNumberUtils
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,12 +80,7 @@ fun EditProfileScreen(
 
     var name by remember { mutableStateOf("") }
     var number by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        email = FirebaseAuth.getInstance().currentUser?.email ?: ""
-    }
 
     var editingField by remember { mutableStateOf<String?>(null) }
     var editValue by remember { mutableStateOf("") }
@@ -220,47 +214,12 @@ fun EditProfileScreen(
 
                 ProfileItem(
                     icon = Icons.Default.Phone,
-                    label = "Phone Number",
-                    value = number,
-                    isEditing = editingField == "Number",
-                    editValue = editValue,
-                    onEditValueChange = { editValue = it },
-                    onEditClick = {
-                        editingField = "Number"
-                        editValue = number
-                    },
-                    onCancelClick = { editingField = null },
-                    onSaveClick = {
-                        val parts = name.trim()
-                            .split(" ", limit = 2)
-                        val fName = parts.getOrNull(0) ?: ""
-                        val lName = parts.getOrNull(1) ?: ""
-                        viewModel.updateProfile(fName, lName, editValue)
-                    },
-                    isLoading = isLoading && editingField == "Number"
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colorScheme.surface)
-                    .border(1.dp, colorScheme.outlineVariant)
-            ) {
-                ProfileItem(
-                    icon = Icons.Default.Email,
-                    label = "Email Address",
-                    value = email,
+                    label = stringResource(R.string.phone_number),
+                    value = PhoneNumberUtils.formatForDisplay(number),
                     isEditing = false,
                     editValue = "",
                     onEditValueChange = {},
-                    onEditClick = {
-                        GlobalToastManager.showToast(
-                            message = "Email editing coming soon!"
-                        )
-                    },
+                    onEditClick = {},
                     onCancelClick = {},
                     onSaveClick = {},
                     showEditIcon = false

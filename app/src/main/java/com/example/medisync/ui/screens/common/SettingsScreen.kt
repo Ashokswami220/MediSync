@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
@@ -88,6 +89,8 @@ import com.example.medisync.ui.components.sheets.LanguageBottomSheet
 import com.example.medisync.ui.theme.LocalAppearance
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.HapticHelper
+import com.example.medisync.utils.PhoneNumberUtils
+import com.example.medisync.utils.WhatsAppHelper
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -116,16 +119,16 @@ fun SettingsScreen(
 
     var name by remember { mutableStateOf("Guest") }
     var number by remember { mutableStateOf("Tap to login") }
-    var email by remember { mutableStateOf("") }
     var avatarUrl by remember { mutableStateOf("") }
+    var khataBalance by remember { mutableStateOf(0.0) }
 
     LaunchedEffect(profileState) {
         if (profileState is ProfileState.Success) {
             val p = (profileState as ProfileState.Success).profile
             name = "${p.firstName} ${p.lastName}".trim()
-            number = p.phoneNumber
-            email = currentUser?.email ?: ""
+            number = PhoneNumberUtils.formatForDisplay(p.phoneNumber)
             avatarUrl = p.avatarUrl
+            khataBalance = p.khata.currentBalance
         }
     }
 
@@ -135,6 +138,7 @@ fun SettingsScreen(
         } else {
             name = "Guest"
             number = "Tap to login"
+            khataBalance = 0.0
         }
     }
 
@@ -164,11 +168,18 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 24.dp)
         ) {
+            if (isLoggedIn && currentRole != UserRole.ADMIN) {
+                UserKhataBalanceBanner(
+                    balance = khataBalance,
+                    colorScheme = colorScheme
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
             ProfileSection(
                 isLoggedIn = isLoggedIn,
                 name = name,
                 number = number,
-                email = email,
                 avatarUrl = avatarUrl,
                 onNavigateToEditProfile = onNavigateToEditProfile,
                 onNavigateToLogin = onNavigateToLogin,
@@ -460,11 +471,79 @@ fun Modifier.diagonalHatch(
 }
 
 @Composable
+fun UserKhataBalanceBanner(
+    balance: Double,
+    colorScheme: ColorScheme
+) {
+    val statusColor = when {
+        balance > 0.0 -> colorScheme.error
+        balance < 0.0 -> colorScheme.secondary
+        else -> Color(0xFF1B873F)
+    }
+    val statusLabel = when {
+        balance > 0.0 -> stringResource(R.string.khata_pending_due)
+        balance < 0.0 -> stringResource(R.string.khata_advance)
+        else -> stringResource(R.string.khata_settled)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colorScheme.surface)
+            .border(1.dp, colorScheme.outlineVariant)
+            .padding(horizontal = 20.dp, vertical = 18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(statusColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.AccountBalanceWallet,
+                        contentDescription = stringResource(R.string.khata_balance),
+                        tint = statusColor,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column {
+                    Text(
+                        text = stringResource(R.string.khata_balance),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.onSurface
+                    )
+                    Text(
+                        text = statusLabel,
+                        fontSize = 12.sp,
+                        color = statusColor,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+            Text(
+                text = WhatsAppHelper.formatRupees(balance),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = statusColor
+            )
+        }
+    }
+}
+
+@Composable
 fun ProfileSection(
     isLoggedIn: Boolean,
     name: String,
     number: String,
-    email: String,
     avatarUrl: String,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToLogin: () -> Unit,
@@ -505,18 +584,10 @@ fun ProfileSection(
                 Text(
                     text = if (isLoggedIn) number else "Tap to login to access profile",
                     fontSize = 15.sp,
-                    color = colorScheme.onSurfaceVariant
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (isLoggedIn && email.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = email,
-                        fontSize = 13.sp,
-                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
