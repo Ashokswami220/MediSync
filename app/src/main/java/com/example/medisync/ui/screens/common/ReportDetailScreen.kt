@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -94,6 +95,9 @@ import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
+import coil.size.Scale
+import coil.size.Size as CoilSize
 import com.example.medisync.R
 import com.example.medisync.model.UserRole
 import com.example.medisync.repo.DocumentRepository
@@ -542,14 +546,14 @@ fun ReportDetailBottomControls(
                     HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
                     onNextPage()
                 },
-                enabled = isPdf,
+                enabled = isPdf && currentPage < totalPages,
                 modifier = Modifier.size(40.dp)
             ) {
                 Icon(
                     imageVector = Icons.Default.ChevronRight,
                     contentDescription = stringResource(R.string.next_page),
                     modifier = Modifier.size(24.dp),
-                    tint = if (isPdf) colorScheme.onSurfaceVariant else colorScheme.onSurfaceVariant.copy(
+                    tint = if (isPdf && currentPage < totalPages) colorScheme.onSurfaceVariant else colorScheme.onSurfaceVariant.copy(
                         alpha = 0.5f
                     )
                 )
@@ -805,10 +809,14 @@ fun ZoomableReportImage(
             model = ImageRequest.Builder(context)
                 .data(fileUrl)
                 .setParameter("retry", retryTrigger)
+                .size(CoilSize(3000, 3000))
+                .scale(Scale.FIT)
+                .precision(Precision.INEXACT)
                 .crossfade(true)
                 .build(),
             contentDescription = stringResource(R.string.report_document),
             contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.High,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(
@@ -966,10 +974,16 @@ fun PdfPageImage(
                 try {
                     val pageFile = File(
                         context.cacheDir,
+                        "${pdfFile.nameWithoutExtension}_page_${pageIndex + 1}_hd.png"
+                    )
+                    // Clean up legacy lower-res cached page if present
+                    val legacyPageFile = File(
+                        context.cacheDir,
                         "${pdfFile.nameWithoutExtension}_page_${pageIndex + 1}.png"
                     )
+                    if (legacyPageFile.exists()) legacyPageFile.delete()
 
-                    if (pageFile.exists()) {
+                    if (pageFile.exists() && pageFile.length() > 0L) {
                         renderedPageUri = Uri.fromFile(pageFile)
                             .toString()
                         isLoading = false
@@ -984,23 +998,31 @@ fun PdfPageImage(
                     val safePageIndex = pageIndex.coerceIn(0, renderer.pageCount - 1)
                     val page = renderer.openPage(safePageIndex)
 
-                    var renderWidth = page.width * 2
-                    var renderHeight = page.height * 2
-                    val maxDim = 2500f
-                    if (renderWidth > maxDim || renderHeight > maxDim) {
-                        val scale = (maxDim / renderWidth).coerceAtMost(maxDim / renderHeight)
-                        renderWidth = (renderWidth * scale).toInt()
-                        renderHeight = (renderHeight * scale).toInt()
+                    fun renderToBitmap(targetMaxDim: Float): Bitmap {
+                        val baseScale = 4f
+                        val rawWidth = page.width * baseScale
+                        val rawHeight = page.height * baseScale
+                        val fitScale = if (rawWidth > targetMaxDim || rawHeight > targetMaxDim) {
+                            minOf(targetMaxDim / rawWidth, targetMaxDim / rawHeight) * baseScale
+                        } else {
+                            baseScale
+                        }
+                        val renderWidth = (page.width * fitScale).toInt().coerceAtLeast(1)
+                        val renderHeight = (page.height * fitScale).toInt().coerceAtLeast(1)
+                        return createBitmap(renderWidth, renderHeight).also { bmp ->
+                            Canvas(bmp).drawColor(AndroidColor.WHITE)
+                            page.render(
+                                bmp, null, null,
+                                PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
+                            )
+                        }
                     }
 
-                    val bitmap = createBitmap(renderWidth, renderHeight)
-                    val canvas = Canvas(bitmap)
-                    canvas.drawColor(AndroidColor.WHITE)
-
-                    page.render(
-                        bitmap, null, null,
-                        PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY
-                    )
+                    val bitmap = try {
+                        renderToBitmap(3000f)
+                    } catch (_: OutOfMemoryError) {
+                        renderToBitmap(2000f)
+                    }
                     page.close()
                     renderer.close()
                     fileDescriptor.close()

@@ -1,11 +1,8 @@
 package com.example.medisync.ui.screens.admin
 
 import android.content.Intent
-import android.graphics.BitmapFactory
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,6 +42,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,12 +78,12 @@ import com.example.medisync.model.UserRole
 import com.example.medisync.repo.UserRepository
 import com.example.medisync.ui.components.MemberSwitcher
 import com.example.medisync.utils.GlobalToastManager
+import com.example.medisync.utils.ImageToPdfConverter
 import com.example.medisync.utils.UploadManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
-import java.io.File
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,8 +127,9 @@ fun AnimatedVisibilityScope.UploadDataDialog(
         mutableStateOf(
             "normal"
         )
-    } // "normal", "uploading", "success", "error"
+    } // "normal", "processing", "ready"
     var selectedFileUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedFileSummary by remember { mutableStateOf("") }
 
     val windowInfo = LocalWindowInfo.current
     val screenCenter = remember(windowInfo) {
@@ -193,12 +192,23 @@ fun AnimatedVisibilityScope.UploadDataDialog(
                     UploadDocCard(
                         uploadState = uploadState,
                         selectedFileUri = selectedFileUri,
-                        onFileSelected = { uri ->
+                        selectedFileSummary = selectedFileSummary,
+                        onProcessingStart = {
+                            uploadState = "processing"
+                        },
+                        onProcessingFailed = {
+                            uploadState = "normal"
+                            selectedFileUri = null
+                            selectedFileSummary = ""
+                        },
+                        onFileSelected = { uri, summary ->
                             selectedFileUri = uri
+                            selectedFileSummary = summary
                             uploadState = "ready"
                         },
                         onRemoveFile = {
                             selectedFileUri = null
+                            selectedFileSummary = ""
                             uploadState = "normal"
                         }
                     )
@@ -227,8 +237,16 @@ fun AnimatedVisibilityScope.UploadDataDialog(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 UploadActionButtons(
+                    isUploadEnabled = uploadState != "processing",
                     onDismiss = onDismiss,
                     onUpload = {
+                        if (uploadState == "processing") {
+                            GlobalToastManager.showToast(
+                                message = "Still compressing images to PDF...",
+                                icon = Icons.Default.Info
+                            )
+                            return@UploadActionButtons
+                        }
                         if (selectedFileUri == null) {
                             GlobalToastManager.showToast(
                                 message = "Please select a document",
@@ -289,7 +307,10 @@ fun AnimatedVisibilityScope.UploadDataDialog(
 fun UploadDocCard(
     uploadState: String,
     selectedFileUri: Uri?,
-    onFileSelected: (Uri) -> Unit,
+    selectedFileSummary: String,
+    onProcessingStart: () -> Unit,
+    onProcessingFailed: () -> Unit,
+    onFileSelected: (Uri, String) -> Unit,
     onRemoveFile: () -> Unit
 ) {
     val context = LocalContext.current
@@ -298,8 +319,11 @@ fun UploadDocCard(
         ActivityResultContracts.GetMultipleContents()
     ) { uris: List<Uri> ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        if (uris.size > 3) {
-            GlobalToastManager.showToast("Max 3 images allowed", Icons.Default.Info)
+        if (uris.size > ImageToPdfConverter.MAX_IMAGES) {
+            GlobalToastManager.showToast(
+                "Max ${ImageToPdfConverter.MAX_IMAGES} images allowed",
+                Icons.Default.Info
+            )
             return@rememberLauncherForActivityResult
         }
         val isAllImages = uris.all {
@@ -310,90 +334,48 @@ fun UploadDocCard(
             uris.size == 1 && context.contentResolver.getType(uris.first()) == "application/pdf"
 
         if (isAllImages) {
-            GlobalToastManager.showToast("Processing images to PDF...", Icons.Default.Info)
+            onProcessingStart()
+            GlobalToastManager.showToast("Compressing images to PDF...", Icons.Default.Info)
             coroutineScope.launch(Dispatchers.IO) {
                 try {
-                    val pdfDocument = PdfDocument()
-                    uris.forEachIndexed { index, uri ->
-                        var inSampleSize = 1
-                        context.contentResolver.openInputStream(uri)
-                            ?.use { stream ->
-                                val options = BitmapFactory.Options()
-                                options.inJustDecodeBounds = true
-                                BitmapFactory.decodeStream(stream, null, options)
-                                val maxDim = 2000
-                                if (options.outHeight > maxDim || options.outWidth > maxDim) {
-                                    val halfHeight = options.outHeight / 2
-                                    val halfWidth = options.outWidth / 2
-                                    while (halfHeight / inSampleSize >= maxDim && halfWidth / inSampleSize >= maxDim) {
-                                        inSampleSize *= 2
-                                    }
-                                }
-                            }
-
-                        val bitmap = context.contentResolver.openInputStream(uri)
-                            ?.use { stream ->
-                                val options = BitmapFactory.Options()
-                                options.inSampleSize = inSampleSize
-                                BitmapFactory.decodeStream(stream, null, options)
-                            }
-
-                        if (bitmap != null) {
-                            val a4Width = 595f
-                            val a4Height = 842f
-                            val pageInfo = PdfDocument.PageInfo.Builder(
-                                a4Width.toInt(), a4Height.toInt(), index + 1
-                            )
-                                .create()
-                            val page = pdfDocument.startPage(pageInfo)
-
-                            val scale =
-                                (a4Width / bitmap.width).coerceAtMost(a4Height / bitmap.height)
-                            val scaledWidth = bitmap.width * scale
-                            val scaledHeight = bitmap.height * scale
-                            val left = (a4Width - scaledWidth) / 2f
-                            val top = (a4Height - scaledHeight) / 2f
-
-                            val destRect = RectF(
-                                left, top, left + scaledWidth, top + scaledHeight
-                            )
-                            val paint = Paint(
-                                Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG
-                            )
-                            page.canvas.drawBitmap(bitmap, null, destRect, paint)
-
-                            pdfDocument.finishPage(page)
-                            bitmap.recycle()
-                        }
-                    }
-                    val sharedReportsDir = File(context.cacheDir, "shared_reports")
-                    if (!sharedReportsDir.exists()) sharedReportsDir.mkdirs()
-                    val pdfFile = File(
-                        sharedReportsDir, "generated_report_${System.currentTimeMillis()}.pdf"
-                    )
-                    pdfFile.outputStream()
-                        .use { pdfDocument.writeTo(it) }
-                    pdfDocument.close()
+                    val result = ImageToPdfConverter.convertImagesToPdf(context, uris)
+                    val pageLabel = if (result.pageCount == 1) "1 page" else "${result.pageCount} pages"
+                    val summary = "$pageLabel PDF • ${ImageToPdfConverter.formatFileSize(result.sizeBytes)}"
 
                     withContext(Dispatchers.Main) {
                         val pdfUri = FileProvider.getUriForFile(
                             context,
                             "${context.packageName}.fileprovider",
-                            pdfFile
+                            result.file
                         )
-                        onFileSelected(pdfUri)
+                        onFileSelected(pdfUri, summary)
                     }
                 } catch (_: Exception) {
                     withContext(Dispatchers.Main) {
+                        onProcessingFailed()
                         GlobalToastManager.showToast("Failed to process images", Icons.Default.Info)
                     }
                 }
             }
         } else if (isSinglePdf) {
-            onFileSelected(uris.first())
+            val pdfUri = uris.first()
+            val fileSize = runCatching {
+                context.contentResolver.query(
+                    pdfUri, arrayOf(OpenableColumns.SIZE), null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getLong(0) else -1L
+                } ?: -1L
+            }.getOrDefault(-1L)
+            val summary = if (fileSize > 0L) {
+                "PDF • ${ImageToPdfConverter.formatFileSize(fileSize)}"
+            } else {
+                "PDF Document"
+            }
+            onFileSelected(pdfUri, summary)
         } else {
             GlobalToastManager.showToast(
-                "Please select 1 PDF or up to 3 images", Icons.Default.Info
+                "Please select 1 PDF or up to ${ImageToPdfConverter.MAX_IMAGES} images",
+                Icons.Default.Info
             )
         }
     }
@@ -415,7 +397,22 @@ fun UploadDocCard(
             .clickable(enabled = uploadState == "normal") { launcher.launch("*/*") },
         contentAlignment = Alignment.Center
     ) {
-        if (uploadState == "ready" && selectedFileUri != null) {
+        if (uploadState == "processing") {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(34.dp),
+                    strokeWidth = 3.dp,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Compressing to PDF…",
+                    color = MaterialTheme.colorScheme.secondary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
+            }
+        } else if (uploadState == "ready" && selectedFileUri != null) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -473,7 +470,16 @@ fun UploadDocCard(
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    if (selectedFileSummary.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = selectedFileSummary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
                         onClick = onRemoveFile,
                         modifier = Modifier.height(32.dp),
@@ -499,12 +505,18 @@ fun UploadDocCard(
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(48.dp)
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     stringResource(R.string.tap_to_select_a_document),
                     color = MaterialTheme.colorScheme.secondary,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "1 PDF or up to 5 images",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
                 )
             }
         }
@@ -697,7 +709,11 @@ fun SelectMemberCard(
 }
 
 @Composable
-fun UploadActionButtons(onDismiss: () -> Unit, onUpload: () -> Unit) {
+fun UploadActionButtons(
+    isUploadEnabled: Boolean = true,
+    onDismiss: () -> Unit,
+    onUpload: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -720,6 +736,7 @@ fun UploadActionButtons(onDismiss: () -> Unit, onUpload: () -> Unit) {
 
         Button(
             onClick = onUpload,
+            enabled = isUploadEnabled,
             modifier = Modifier
                 .weight(1f)
                 .height(52.dp),

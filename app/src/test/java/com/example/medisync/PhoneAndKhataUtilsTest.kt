@@ -5,9 +5,12 @@ import com.example.medisync.model.AppConfig
 import com.example.medisync.model.KhataEntryType
 import com.example.medisync.ui.components.FiveFivePhoneVisualTransformation
 import com.example.medisync.utils.FirestoreIdGenerator
+import com.example.medisync.utils.ImageToPdfConverter
+import com.example.medisync.utils.JpegPageData
 import com.example.medisync.utils.NetworkUtils
 import com.example.medisync.utils.OtpCooldownPolicy
 import com.example.medisync.utils.PhoneNumberUtils
+import java.io.ByteArrayOutputStream
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import com.example.medisync.utils.WhatsAppHelper
@@ -215,6 +218,52 @@ class PhoneAndKhataUtilsTest {
         assertTrue(NetworkUtils.isNetworkError(RuntimeException("wrapper", SocketTimeoutException("timeout"))))
         assertFalse(NetworkUtils.isNetworkError(IllegalArgumentException("corrupt pdf header")))
         assertFalse(NetworkUtils.isNetworkError(null))
+    }
+
+    @Test
+    fun imageToPdfConverter_sampleSizePlacementAndValid5PageDctPdf() {
+        // 12MP portrait phone photo (3000x4000): full-res decode at 2400px target, downsampled at 1600px
+        assertEquals(1, ImageToPdfConverter.calculateSampleSize(3000, 4000, 2400))
+        assertEquals(2, ImageToPdfConverter.calculateSampleSize(6000, 8000, 2400))
+        assertEquals(2, ImageToPdfConverter.calculateSampleSize(3000, 4000, 1600))
+        assertEquals(1, ImageToPdfConverter.calculateSampleSize(1200, 1600, 1600))
+        assertEquals(4, ImageToPdfConverter.calculateSampleSize(6000, 8000, 1600))
+
+        // Aspect-fit placement stays inside A4 bounds with margin
+        val portrait = ImageToPdfConverter.calculateA4Placement(1200, 1600)
+        assertTrue(portrait.left >= 15.99 && portrait.bottom >= 15.99)
+        assertTrue(portrait.left + portrait.width <= 595.01)
+        assertTrue(portrait.bottom + portrait.height <= 842.01)
+
+        val landscape = ImageToPdfConverter.calculateA4Placement(1600, 900)
+        assertTrue(landscape.left >= 15.99 && landscape.bottom >= 15.99)
+        assertTrue(landscape.width > landscape.height)
+
+        // Build a 5-page PDF with mock 200 KB JPEG streams -> total PDF must be ~1.0 MB (< 1.05 MB!)
+        val fakeJpeg = ByteArray(200_000) { 0x5A }
+        val pages = List(5) { JpegPageData(jpegBytes = fakeJpeg, width = 1200, height = 1600) }
+        val baos = ByteArrayOutputStream()
+        ImageToPdfConverter.writeJpegPagesToPdf(pages, baos)
+        val pdfBytes = baos.toByteArray()
+
+        // Verify near-zero overhead (5 * 200KB = 1,000,000 bytes; PDF wrapper < 5 KB!)
+        assertTrue(pdfBytes.size in 1_000_000..1_010_000)
+
+        val pdfText = String(pdfBytes, Charsets.ISO_8859_1)
+        assertTrue(pdfText.startsWith("%PDF-1.4\n"))
+        assertTrue(pdfText.contains("/Type /Pages /Kids [3 0 R 6 0 R 9 0 R 12 0 R 15 0 R] /Count 5"))
+        assertTrue(pdfText.contains("/Filter /DCTDecode /Length 200000"))
+        assertTrue(pdfText.endsWith("%%EOF\n"))
+
+        // Verify xref byte offset actually points to "xref\n"
+        val startXrefIdx = pdfText.lastIndexOf("startxref\n")
+        assertTrue(startXrefIdx > 0)
+        val xrefOffset = pdfText.substring(startXrefIdx + "startxref\n".length)
+            .lineSequence().first().trim().toInt()
+        assertEquals("xref\n", String(pdfBytes, xrefOffset, 5, Charsets.US_ASCII))
+
+        assertEquals("1.50 MB", ImageToPdfConverter.formatFileSize((1.5 * 1024 * 1024).toLong()))
+        assertEquals("500 KB", ImageToPdfConverter.formatFileSize(500 * 1024L))
     }
 
     @Test

@@ -95,11 +95,13 @@ object UploadManager : KoinComponent {
                 }
 
                 // Check file size limit (10 MB = 10 * 1024 * 1024 bytes)
-                if (tempFile.length() > 10 * 1024 * 1024) {
+                val fileSizeBytes = tempFile.length()
+                if (fileSizeBytes > 10L * 1024L * 1024L) {
+                    val sizeLabel = ImageToPdfConverter.formatFileSize(fileSizeBytes)
                     tempFile.delete()
                     _uploadStatus.value = _uploadStatus.value.copy(
                         state = UploadState.ERROR,
-                        errorMsg = "File is too large (Maximum allowed is 10MB)"
+                        errorMsg = "File is $sizeLabel (Maximum allowed is 10 MB)"
                     )
                     scope.launch(Dispatchers.Main) {
                         delay(4000L.milliseconds)
