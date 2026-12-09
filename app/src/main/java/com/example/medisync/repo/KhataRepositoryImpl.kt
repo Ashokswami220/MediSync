@@ -102,7 +102,8 @@ class KhataRepositoryImpl(
                     lastTransactionAt = max(existingKhata.lastTransactionAt, timestamp),
                     lastTransactionType = type.name,
                     lastTransactionAmount = amount,
-                    hasKhataActivity = true
+                    hasKhataActivity = true,
+                    entryCount = existingKhata.entryCount + 1
                 )
 
                 transaction.set(entryRef, entry)
@@ -151,7 +152,8 @@ class KhataRepositoryImpl(
                     totalDebit = newTotalDebit,
                     totalCredit = newTotalCredit,
                     currentBalance = newBalance,
-                    hasKhataActivity = true
+                    hasKhataActivity = true,
+                    entryCount = max(0, existingKhata.entryCount - 1)
                 )
 
                 transaction.delete(entryRef)
@@ -194,7 +196,8 @@ class KhataRepositoryImpl(
             lastTransactionAt = (map["lastTransactionAt"] as? Number)?.toLong() ?: 0L,
             lastTransactionType = map["lastTransactionType"] as? String ?: "",
             lastTransactionAmount = (map["lastTransactionAmount"] as? Number)?.toDouble() ?: 0.0,
-            hasKhataActivity = map["hasKhataActivity"] as? Boolean ?: false
+            hasKhataActivity = map["hasKhataActivity"] as? Boolean ?: false,
+            entryCount = (map["entryCount"] as? Number)?.toInt() ?: 0
         )
     }
 }

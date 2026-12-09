@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,10 +23,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.FilterAlt
-import androidx.compose.material.icons.filled.MedicalInformation
+import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.pullRefreshIndicatorTransform
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
@@ -59,6 +62,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.medisync.R
@@ -68,6 +72,7 @@ import com.example.medisync.ui.components.AdConfig.compactAdId
 import com.example.medisync.ui.components.AdConfig.richAdId
 import com.example.medisync.ui.components.CompactNativeAd
 import com.example.medisync.ui.components.CustomToast
+import com.example.medisync.ui.components.FoldedDocContainer
 import com.example.medisync.ui.components.NotLoggedInState
 import com.example.medisync.ui.components.RichNativeAd
 import com.example.medisync.ui.components.TopBar
@@ -481,90 +486,170 @@ fun ReportsList(
 
         if (reportIndex == 0) {
             // Top Ad (placed right after the first header)
+            Spacer(modifier = Modifier.height(8.dp))
             CompactNativeAd(
                 adUnitId = compactAdId,
                 backgroundColor = colorScheme.surface,
                 textColor = colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .border(1.dp, colorScheme.outlineVariant)
             )
-            HorizontalDivider(color = colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Spacer(modifier = Modifier.height(6.dp))
+        } else {
+            Spacer(modifier = Modifier.height(6.dp))
         }
 
-        // List Items
+        // Minimal Double-Height Sharp Folded-Corner Document Cards (0dp rounded)
         for (report in yearReports) {
-            Column(
+            val isPdf = report.resourceType.equals("raw", ignoreCase = true) ||
+                report.fileUrl.contains(".pdf", ignoreCase = true)
+            val fileTypeLabel = if (isPdf) "PDF" else "REPORT"
+            val formattedDate = dateFormatter.format(Date(report.uploadedAt))
+            val memberLabel = report.linkedMember.ifBlank { "Self" }
+
+            FoldedDocContainer(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        onNavigateToReportDetail(
-                            report.documentName, report.fileUrl
-                        )
-                    }
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                foldSize = 20.dp,
+                backgroundColor = colorScheme.surface,
+                borderColor = colorScheme.outlineVariant
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .heightIn(min = 148.dp)
+                        .clickable {
+                            onNavigateToReportDetail(
+                                report.documentName, report.fileUrl
+                            )
+                        }
+                        .padding(start = 20.dp, end = 16.dp, top = 22.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                colorScheme.secondary.copy(alpha = 0.07f)
-                            ),
-                        contentAlignment = Alignment.Center
+                    // Top Row: Minimal Icon + File Type Tag + Chevron
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Default.MedicalInformation,
-                            contentDescription = null,
-                            tint = colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            report.documentName,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp,
-                            color = colorScheme.onBackground
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            "${
-                                dateFormatter.format(
-                                    Date(report.uploadedAt)
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(colorScheme.secondary.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Description,
+                                contentDescription = null,
+                                tint = colorScheme.secondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .background(colorScheme.outlineVariant.copy(alpha = 0.25f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = fileTypeLabel,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.8.sp,
+                                    color = colorScheme.onSurfaceVariant
                                 )
-                            } • ${report.linkedMember}", fontSize = 14.sp,
-                            color = colorScheme.onSurfaceVariant
-                        )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = stringResource(R.string.view_details),
+                                tint = colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Icon(
-                        imageVector = Icons.Default.ChevronRight,
-                        contentDescription = stringResource(R.string.view_details),
-                        tint = colorScheme.onSurfaceVariant
+
+                    // Middle: Prominent Clean Report Title
+                    Text(
+                        text = report.documentName,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        lineHeight = 23.sp,
+                        color = colorScheme.onBackground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
+
+                    // Bottom Footer: Minimal Hairline + Member & Date
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(
+                            thickness = 0.75.dp,
+                            color = colorScheme.outlineVariant.copy(alpha = 0.55f)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f, fill = false)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PersonOutline,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = memberLabel,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = formattedDate,
+                                    fontSize = 13.sp,
+                                    color = colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
-                HorizontalDivider(
-                    color = colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
             }
 
             reportIndex++
             if (reportIndex % adFrequency == 0) {
+                Spacer(modifier = Modifier.height(6.dp))
                 CompactNativeAd(
                     adUnitId = compactAdId,
                     backgroundColor = colorScheme.surface,
                     textColor = colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier
+                        .padding(horizontal = 16.dp)
+                        .border(1.dp, colorScheme.outlineVariant)
                 )
-                HorizontalDivider(
-                    color = colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
+                Spacer(modifier = Modifier.height(6.dp))
             }
         }
+        Spacer(modifier = Modifier.height(8.dp))
     }
 }

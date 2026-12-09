@@ -3,9 +3,11 @@ package com.example.medisync.ui.screens.common
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.medisync.data.SettingsManager
+import com.example.medisync.model.DeletionRequest
+import com.example.medisync.model.DeletionRequestStatus
 import com.example.medisync.model.UserProfile
 import com.example.medisync.repo.AuthRepository
-import com.example.medisync.repo.DocumentRepository
+import com.example.medisync.repo.DeletionRequestRepository
 import com.example.medisync.repo.UserRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -32,7 +34,7 @@ sealed class ProfileUpdateState {
 class ProfileViewModel(
     private val authRepo: AuthRepository,
     private val userRepo: UserRepository,
-    private val documentRepo: DocumentRepository,
+    private val deletionRequestRepo: DeletionRequestRepository,
     private val settingsManager: SettingsManager
 ) : ViewModel() {
 
@@ -42,12 +44,15 @@ class ProfileViewModel(
     private val _updateState = MutableStateFlow<ProfileUpdateState>(ProfileUpdateState.Idle)
     val updateState: StateFlow<ProfileUpdateState> = _updateState.asStateFlow()
 
+    private val _userDeletionRequests = MutableStateFlow<List<DeletionRequest>>(emptyList())
+    val userDeletionRequests: StateFlow<List<DeletionRequest>> = _userDeletionRequests.asStateFlow()
+
     init {
         loadProfile()
     }
 
     private var profileJob: Job? = null
-    private var isSelfDeleting = false
+    private var deletionRequestsJob: Job? = null
     private var hasLoadedProfileOnce = false
 
     fun loadProfile() {
@@ -55,33 +60,47 @@ class ProfileViewModel(
             _profileState.value = ProfileState.Loading
         }
         profileJob?.cancel()
+        deletionRequestsJob?.cancel()
+
+        val userDocId = authRepo.getCurrentUserUid()
+        if (userDocId.isNullOrBlank()) {
+            hasLoadedProfileOnce = false
+            _userDeletionRequests.value = emptyList()
+            _profileState.value = ProfileState.Error("User not logged in.")
+            return
+        }
+
         profileJob = viewModelScope.launch {
             try {
-                val userDocId = authRepo.getCurrentUserUid()
-                if (!userDocId.isNullOrBlank()) {
-                    userRepo.getUserProfile(userDocId)
-                        .collect { profile ->
-                            if (profile != null) {
-                                hasLoadedProfileOnce = true
-                                _profileState.value = ProfileState.Success(profile)
+                userRepo.getUserProfile(userDocId)
+                    .collect { profile ->
+                        if (profile != null) {
+                            hasLoadedProfileOnce = true
+                            _profileState.value = ProfileState.Success(profile)
+                        } else {
+                            // Only treat missing doc as admin-deleted if profile previously existed!
+                            // Brand-new users in AuthState.NeedsInfo have no Firestore doc yet.
+                            val hadCompletedBefore = settingsManager.hasCompletedProfileFlow.first()
+                            if (hasLoadedProfileOnce || hadCompletedBefore) {
+                                _profileState.value = ProfileState.Deleted
                             } else {
-                                // Only treat missing doc as admin-deleted if profile previously existed!
-                                // Brand-new users in AuthState.NeedsInfo have no Firestore doc yet.
-                                val hadCompletedBefore = settingsManager.hasCompletedProfileFlow.first()
-                                if (!isSelfDeleting && (hasLoadedProfileOnce || hadCompletedBefore)) {
-                                    _profileState.value = ProfileState.Deleted
-                                } else {
-                                    _profileState.value = ProfileState.Loading
-                                }
+                                _profileState.value = ProfileState.Loading
                             }
                         }
-                } else {
-                    hasLoadedProfileOnce = false
-                    _profileState.value = ProfileState.Error("User not logged in.")
-                }
+                    }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 _profileState.value = ProfileState.Error(e.message ?: "Failed to load profile")
+            }
+        }
+
+        deletionRequestsJob = viewModelScope.launch {
+            try {
+                deletionRequestRepo.getRequestsForUser(userDocId).collect { requests ->
+                    _userDeletionRequests.value = requests
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
             }
         }
     }
@@ -99,7 +118,7 @@ class ProfileViewModel(
                     val result = userRepo.updateUserProfile(userDocId, updates)
                     if (result.isSuccess) {
                         _updateState.value = ProfileUpdateState.Success
-                        loadProfile() // Reload latest
+                        loadProfile()
                     } else {
                         _updateState.value = ProfileUpdateState.Error("Failed to update profile.")
                     }
@@ -118,61 +137,71 @@ class ProfileViewModel(
         _updateState.value = ProfileUpdateState.Idle
     }
 
-    fun deleteAccount(onResult: (Boolean, String) -> Unit) {
+    fun submitDeletionRequest(
+        mode: DeleteActionMode,
+        reason: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
         viewModelScope.launch {
-            isSelfDeleting = true
             try {
                 val userDocId = authRepo.getCurrentUserUid()
-                if (!userDocId.isNullOrBlank()) {
-                    val docResult = documentRepo.clearDataForUsers(listOf(userDocId))
-                    if (docResult.isFailure) throw docResult.exceptionOrNull() ?: Exception(
-                        "Failed to clear documents"
-                    )
-
-                    val userResult = userRepo.deleteUsers(listOf(userDocId))
-                    if (userResult.isFailure) throw userResult.exceptionOrNull() ?: Exception(
-                        "Failed to delete user profile"
-                    )
-
-                    val authResult = authRepo.deleteCurrentUser()
-                    if (authResult.isFailure) {
-                        // User might need to re-authenticate before deleting account
-                        throw authResult.exceptionOrNull() ?: Exception(
-                            "Failed to delete authentication user (You may need to log in again)"
-                        )
-                    }
-                } else {
-                    authRepo.signOut()
+                if (userDocId.isNullOrBlank()) {
+                    onResult(false, "Please log in to submit a deletion request.")
+                    return@launch
                 }
-                onResult(true, "Account deleted successfully")
+
+                val hasDuplicate = _userDeletionRequests.value.any {
+                    it.resolvedStatus() == DeletionRequestStatus.PENDING &&
+                        it.type == mode.name
+                }
+                if (hasDuplicate) {
+                    onResult(false, "You already have a pending request of this type.")
+                    return@launch
+                }
+
+                val profile = (_profileState.value as? ProfileState.Success)?.profile
+                val userName = profile?.let { "${it.firstName} ${it.lastName}".trim() }
+                    ?.ifBlank { "Patient" }
+                    ?: "Patient"
+
+                val request = DeletionRequest(
+                    userUid = userDocId,
+                    authUid = authRepo.getCurrentFirebaseAuthUid().orEmpty(),
+                    userName = userName,
+                    userPhone = userDocId,
+                    type = mode.name,
+                    reason = reason.trim()
+                )
+
+                val res = deletionRequestRepo.submitRequest(request)
+                if (res.isSuccess) {
+                    onResult(true, "Deletion request submitted for admin review")
+                } else {
+                    onResult(
+                        false,
+                        res.exceptionOrNull()?.localizedMessage ?: "Failed to submit request"
+                    )
+                }
             } catch (e: Exception) {
-                isSelfDeleting = false
-                onResult(false, e.message ?: "Failed to delete account")
+                if (e is CancellationException) throw e
+                onResult(false, e.message ?: "Failed to submit request")
             }
         }
     }
 
-    fun deleteData(onResult: (Boolean, String) -> Unit) {
+    fun cancelDeletionRequest(
+        requestId: String,
+        onResult: (Boolean, String) -> Unit
+    ) {
         viewModelScope.launch {
-            try {
-                val userDocId = authRepo.getCurrentUserUid()
-                if (!userDocId.isNullOrBlank()) {
-                    documentRepo.clearDataForUsers(listOf(userDocId))
-                    val updates = mapOf(
-                        "members" to emptyList<String>(),
-                        "bloodType" to "",
-                        "bloodPressure" to "",
-                        "bloodSugar" to "",
-                        "bloodTypeLastUpdated" to 0L,
-                        "bloodPressureLastUpdated" to 0L,
-                        "bloodSugarLastUpdated" to 0L,
-                        "documents" to emptyList<String>()
-                    )
-                    userRepo.updateUserProfile(userDocId, updates)
-                }
-                onResult(true, "Data cleared successfully")
-            } catch (e: Exception) {
-                onResult(false, e.message ?: "Failed to clear data")
+            val res = deletionRequestRepo.cancelRequest(requestId)
+            if (res.isSuccess) {
+                onResult(true, "Deletion request cancelled")
+            } else {
+                onResult(
+                    false,
+                    res.exceptionOrNull()?.localizedMessage ?: "Failed to cancel request"
+                )
             }
         }
     }

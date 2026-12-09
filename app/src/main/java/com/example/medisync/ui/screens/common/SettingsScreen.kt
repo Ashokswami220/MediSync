@@ -29,10 +29,13 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.ManageAccounts
+import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Vibration
@@ -77,9 +80,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.example.medisync.R
 import com.example.medisync.data.SettingsManager
-import com.example.medisync.data.local.ContactConfig
+import com.example.medisync.model.DeletionRequestStatus
 import com.example.medisync.model.UserRole
 import com.example.medisync.repo.AuthRepository
+import com.example.medisync.repo.DeletionRequestRepository
 import com.example.medisync.ui.components.AdConfig.richAdId
 import com.example.medisync.ui.components.RichNativeAd
 import com.example.medisync.ui.components.TopBar
@@ -102,18 +106,24 @@ fun SettingsScreen(
     currentRole: UserRole = UserRole.USER,
     onNavigateToEditProfile: () -> Unit = {},
     onNavigateToEditContacts: () -> Unit = {},
+    onNavigateToDeletionRequests: () -> Unit = {},
+    onNavigateToEditLegalLinks: () -> Unit = {},
     onNavigateToAboutUs: () -> Unit,
-    onNavigateToDeleteAction: (DeleteActionMode) -> Unit,
+    onNavigateToDeletionOptions: () -> Unit,
     onNavigateToLogin: () -> Unit,
     onSignOut: () -> Unit,
-    profileViewModel: ProfileViewModel = koinViewModel()
+    profileViewModel: ProfileViewModel = koinViewModel(),
+    configViewModel: ConfigViewModel = koinViewModel()
 ) {
     val authRepo: AuthRepository = koinInject()
+    val deletionRequestRepo: DeletionRequestRepository = koinInject()
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
 
     val profileState by profileViewModel.profileState.collectAsState()
+    val userDeletionRequests by profileViewModel.userDeletionRequests.collectAsState()
+    val appConfig by configViewModel.appConfig.collectAsState()
     val currentUser = FirebaseAuth.getInstance().currentUser
     val isLoggedIn = currentUser != null
 
@@ -121,6 +131,8 @@ fun SettingsScreen(
     var number by remember { mutableStateOf("Tap to login") }
     var avatarUrl by remember { mutableStateOf("") }
     var khataBalance by remember { mutableStateOf(0.0) }
+    var hasKhataEntries by remember { mutableStateOf(false) }
+    var pendingAdminDeletionCount by remember { mutableStateOf(0) }
 
     LaunchedEffect(profileState) {
         if (profileState is ProfileState.Success) {
@@ -129,6 +141,9 @@ fun SettingsScreen(
             number = PhoneNumberUtils.formatForDisplay(p.phoneNumber)
             avatarUrl = p.avatarUrl
             khataBalance = p.khata.currentBalance
+            hasKhataEntries = p.khata.entryCount > 0 ||
+                p.khata.totalDebit > 0.0 ||
+                p.khata.totalCredit > 0.0
         }
     }
 
@@ -139,7 +154,28 @@ fun SettingsScreen(
             name = "Guest"
             number = "Tap to login"
             khataBalance = 0.0
+            hasKhataEntries = false
         }
+    }
+
+    LaunchedEffect(currentRole, isLoggedIn) {
+        if (currentRole == UserRole.ADMIN && isLoggedIn) {
+            try {
+                deletionRequestRepo.getAllRequests().collect { list ->
+                    pendingAdminDeletionCount = list.count {
+                        it.resolvedStatus() == DeletionRequestStatus.PENDING
+                    }
+                }
+            } catch (_: Exception) {
+                pendingAdminDeletionCount = 0
+            }
+        } else {
+            pendingAdminDeletionCount = 0
+        }
+    }
+
+    val hasPendingUserDeletion = userDeletionRequests.any {
+        it.resolvedStatus() == DeletionRequestStatus.PENDING
     }
 
     var showAppearanceSheet by remember { mutableStateOf(false) }
@@ -157,7 +193,11 @@ fun SettingsScreen(
             .background(colorScheme.background)
     ) {
         TopBar(
-            title = stringResource(R.string.settings),
+            title = if (currentRole == UserRole.ADMIN) {
+                stringResource(R.string.settings)
+            } else {
+                stringResource(R.string.profile)
+            },
             showName = false,
             showSearchIcon = false
         )
@@ -168,7 +208,7 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 24.dp)
         ) {
-            if (isLoggedIn && currentRole != UserRole.ADMIN) {
+            if (isLoggedIn && currentRole != UserRole.ADMIN && hasKhataEntries) {
                 UserKhataBalanceBanner(
                     balance = khataBalance,
                     colorScheme = colorScheme
@@ -181,6 +221,7 @@ fun SettingsScreen(
                 name = name,
                 number = number,
                 avatarUrl = avatarUrl,
+                compact = currentRole == UserRole.ADMIN,
                 onNavigateToEditProfile = onNavigateToEditProfile,
                 onNavigateToLogin = onNavigateToLogin,
                 colorScheme = colorScheme,
@@ -207,57 +248,47 @@ fun SettingsScreen(
             }
 
             if (currentRole == UserRole.ADMIN) {
-                Spacer(modifier = Modifier.height(16.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(colorScheme.surface)
-                        .border(1.dp, colorScheme.outlineVariant)
-                        .clickable {
-                            HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
-                            onNavigateToEditContacts()
-                        }
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(20.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(32.dp))
-                                .background(colorScheme.secondary.copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Contacts,
-                                contentDescription = stringResource(R.string.edit_contacts),
-                                tint = colorScheme.secondary,
-                                modifier = Modifier.size(32.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(20.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.edit_contacts),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = colorScheme.onBackground
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.manage_pharmacists_and_support),
-                                fontSize = 14.sp,
-                                color = colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = stringResource(R.string.go),
-                            tint = colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                Spacer(modifier = Modifier.height(12.dp))
+                AdminActionCard(
+                    icon = Icons.Default.Contacts,
+                    iconTint = colorScheme.secondary,
+                    title = stringResource(R.string.edit_contacts),
+                    subtitle = stringResource(R.string.manage_pharmacists_and_support),
+                    onClick = {
+                        HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                        onNavigateToEditContacts()
+                    },
+                    colorScheme = colorScheme
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                AdminActionCard(
+                    icon = Icons.Default.ManageAccounts,
+                    iconTint = colorScheme.error,
+                    title = stringResource(R.string.deletion_requests),
+                    subtitle = stringResource(R.string.review_deletion_requests_subtitle),
+                    badgeCount = pendingAdminDeletionCount,
+                    onClick = {
+                        HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                        onNavigateToDeletionRequests()
+                    },
+                    colorScheme = colorScheme
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                AdminActionCard(
+                    icon = Icons.Default.Gavel,
+                    iconTint = colorScheme.primary,
+                    title = stringResource(R.string.legal_links),
+                    subtitle = stringResource(R.string.manage_legal_links_subtitle),
+                    onClick = {
+                        HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                        onNavigateToEditLegalLinks()
+                    },
+                    colorScheme = colorScheme
+                )
             }
 
             Spacer(modifier = Modifier.height(32.dp))
@@ -304,16 +335,18 @@ fun SettingsScreen(
             )
 
             SupportSection(
-                colorScheme = colorScheme, context = context,
+                contactUsUrl = appConfig.resolvedContactUsUrl(),
+                rateAppUrl = appConfig.resolvedRateAppUrl(),
+                shareAppUrl = appConfig.resolvedShareAppUrl(),
+                colorScheme = colorScheme,
+                context = context,
                 onNavigateToAboutUs = onNavigateToAboutUs
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            LegalSection(colorScheme = colorScheme, uriHandler = uriHandler)
 
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = stringResource(R.string.data_account),
+                text = stringResource(R.string.legal),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = colorScheme.onSurfaceVariant,
@@ -321,10 +354,34 @@ fun SettingsScreen(
                 modifier = Modifier.padding(bottom = 8.dp)
             )
 
-            DangerZoneSection(
-                isLoggedIn = isLoggedIn, colorScheme = colorScheme, context = context,
-                onNavigateToDeleteAction = onNavigateToDeleteAction
+            LegalSection(
+                privacyPolicyUrl = appConfig.resolvedPrivacyPolicyUrl(),
+                termsOfServiceUrl = appConfig.resolvedTermsOfServiceUrl(),
+                colorScheme = colorScheme,
+                context = context,
+                uriHandler = uriHandler
             )
+
+            if (currentRole != UserRole.ADMIN) {
+                Spacer(modifier = Modifier.height(24.dp))
+
+                Text(
+                    text = stringResource(R.string.data_account),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colorScheme.onSurfaceVariant,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+
+                DangerZoneSection(
+                    isLoggedIn = isLoggedIn,
+                    hasPendingRequest = hasPendingUserDeletion,
+                    colorScheme = colorScheme,
+                    context = context,
+                    onNavigateToDeletionOptions = onNavigateToDeletionOptions
+                )
+            }
 
             Spacer(modifier = Modifier.height(32.dp))
 
@@ -489,9 +546,11 @@ fun UserKhataBalanceBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .height(74.dp)
             .background(colorScheme.surface)
             .border(1.dp, colorScheme.outlineVariant)
-            .padding(horizontal = 20.dp, vertical = 18.dp)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -517,23 +576,113 @@ fun UserKhataBalanceBanner(
                 Column {
                     Text(
                         text = stringResource(R.string.khata_balance),
-                        fontSize = 15.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = colorScheme.onSurface
+                        color = colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = statusLabel,
                         fontSize = 12.sp,
                         color = statusColor,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
             Text(
                 text = WhatsAppHelper.formatRupees(balance),
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = statusColor
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdminActionCard(
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    badgeCount: Int = 0,
+    onClick: () -> Unit,
+    colorScheme: ColorScheme
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(74.dp)
+            .background(colorScheme.surface)
+            .border(1.dp, colorScheme.outlineVariant)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(iconTint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (badgeCount > 0) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(colorScheme.error)
+                                .padding(horizontal = 7.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = badgeCount.toString(),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onError
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 13.sp,
+                    color = colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = stringResource(R.string.go),
+                tint = colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -545,54 +694,72 @@ fun ProfileSection(
     name: String,
     number: String,
     avatarUrl: String,
+    compact: Boolean = false,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToLogin: () -> Unit,
     colorScheme: ColorScheme,
     context: Context
 ) {
-    Box(
-        modifier = Modifier
+    val cardModifier = if (compact) {
+        Modifier
+            .fillMaxWidth()
+            .height(74.dp)
+            .background(colorScheme.surface)
+            .border(1.dp, colorScheme.outlineVariant)
+            .clickable {
+                HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                if (isLoggedIn) onNavigateToEditProfile() else onNavigateToLogin()
+            }
+            .padding(horizontal = 16.dp)
+    } else {
+        Modifier
             .fillMaxWidth()
             .background(colorScheme.surface)
             .border(1.dp, colorScheme.outlineVariant)
             .clickable {
                 HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
-                if (isLoggedIn) {
-                    onNavigateToEditProfile()
-                } else {
-                    onNavigateToLogin()
-                }
+                if (isLoggedIn) onNavigateToEditProfile() else onNavigateToLogin()
             }
+            .padding(20.dp)
+    }
+
+    Box(
+        modifier = cardModifier,
+        contentAlignment = Alignment.CenterStart
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(20.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             UserAvatar(
                 avatarUrl = avatarUrl,
-                size = 64.dp
+                size = if (compact) 44.dp else 64.dp
             )
-            Spacer(modifier = Modifier.width(20.dp))
+            Spacer(modifier = Modifier.width(if (compact) 14.dp else 20.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (isLoggedIn) name else "Guest",
-                    fontSize = 22.sp,
+                    fontSize = if (compact) 17.sp else 22.sp,
                     fontWeight = FontWeight.Bold,
-                    color = colorScheme.onBackground
+                    color = colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(if (compact) 2.dp else 4.dp))
                 Text(
                     text = if (isLoggedIn) number else "Tap to login to access profile",
-                    fontSize = 15.sp,
+                    fontSize = if (compact) 13.sp else 15.sp,
                     color = colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (compact) Spacer(modifier = Modifier.width(8.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = stringResource(R.string.edit_profile),
-                tint = colorScheme.onSurfaceVariant
+                tint = colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(if (compact) 20.dp else 24.dp)
             )
         }
     }
@@ -639,6 +806,9 @@ fun PreferencesSection(
 
 @Composable
 fun SupportSection(
+    contactUsUrl: String,
+    rateAppUrl: String,
+    shareAppUrl: String,
     colorScheme: ColorScheme,
     context: Context,
     onNavigateToAboutUs: () -> Unit
@@ -660,11 +830,15 @@ fun SupportSection(
                         HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
                         val intent = Intent(
                             Intent.ACTION_VIEW,
-                            ContactConfig.socialLinks.telegram.toUri()
+                            contactUsUrl.toUri()
                         )
                         try {
                             context.startActivity(intent)
                         } catch (_: ActivityNotFoundException) {
+                            GlobalToastManager.showToast(
+                                message = "Unable to open contact link",
+                                icon = Icons.Default.Info
+                            )
                         }
                     }
                     .padding(16.dp), contentAlignment = Alignment.Center
@@ -692,6 +866,18 @@ fun SupportSection(
                     )
                     .clickable {
                         HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            rateAppUrl.toUri()
+                        )
+                        try {
+                            context.startActivity(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            GlobalToastManager.showToast(
+                                message = "Unable to open store link",
+                                icon = Icons.Default.Info
+                            )
+                        }
                     }
                     .padding(16.dp), contentAlignment = Alignment.Center
             ) {
@@ -722,7 +908,7 @@ fun SupportSection(
                             action = Intent.ACTION_SEND
                             putExtra(
                                 Intent.EXTRA_TEXT,
-                                "Check out MediSync! The smartest way to manage your health: https://medisync-4c8c0.web.app"
+                                "Check out MediSync! The smartest way to manage your health: $shareAppUrl"
                             )
                             type = "text/plain"
                         }
@@ -770,73 +956,59 @@ fun SupportSection(
 
 @Composable
 fun LegalSection(
+    privacyPolicyUrl: String,
+    termsOfServiceUrl: String,
     colorScheme: ColorScheme,
+    context: Context,
     uriHandler: UriHandler
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .background(colorScheme.surface)
+            .border(1.dp, colorScheme.outlineVariant)
     ) {
-        OutlinedButton(
+        SettingsItem(
+            icon = Icons.Default.PrivacyTip,
+            title = stringResource(R.string.privacy_policy),
+            showArrow = true,
             onClick = {
-                uriHandler.openUri("https://sites.google.com/view/balajimedilab-legal/home")
-            },
-            modifier = Modifier
-                .weight(1f)
-                .height(44.dp),
-            shape = RoundedCornerShape(
-                topStartPercent = 50, bottomStartPercent = 50, topEndPercent = 0,
-                bottomEndPercent = 0
-            ),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = colorScheme.surface,
-                contentColor = colorScheme.onSurfaceVariant
-            ),
-            border = BorderStroke(1.dp, colorScheme.outlineVariant)
-        ) {
-            Text(
-                text = "Privacy Policy",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        OutlinedButton(
+                HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                runCatching { uriHandler.openUri(privacyPolicyUrl) }
+                    .onFailure {
+                        GlobalToastManager.showToast(
+                            message = "Unable to open Privacy Policy link",
+                            icon = Icons.Default.Info
+                        )
+                    }
+            }
+        )
+        HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
+        SettingsItem(
+            icon = Icons.Default.Description,
+            title = stringResource(R.string.terms_of_service),
+            showArrow = true,
             onClick = {
-                uriHandler.openUri(
-                    "https://sites.google.com/view/balajimedilab-legal/terms-and-conditions"
-                )
-            },
-            modifier = Modifier
-                .weight(1f)
-                .height(44.dp),
-            shape = RoundedCornerShape(
-                topStartPercent = 0, bottomStartPercent = 0, topEndPercent = 50,
-                bottomEndPercent = 50
-            ),
-            colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = colorScheme.surface,
-                contentColor = colorScheme.onSurfaceVariant
-            ),
-            border = BorderStroke(1.dp, colorScheme.outlineVariant)
-        ) {
-            Text(
-                text = "Terms of Service",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
+                HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                runCatching { uriHandler.openUri(termsOfServiceUrl) }
+                    .onFailure {
+                        GlobalToastManager.showToast(
+                            message = "Unable to open Terms of Service link",
+                            icon = Icons.Default.Info
+                        )
+                    }
+            }
+        )
     }
 }
 
 @Composable
 fun DangerZoneSection(
     isLoggedIn: Boolean,
+    hasPendingRequest: Boolean,
     colorScheme: ColorScheme,
     context: Context,
-    onNavigateToDeleteAction: (DeleteActionMode) -> Unit
+    onNavigateToDeletionOptions: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -846,37 +1018,14 @@ fun DangerZoneSection(
     ) {
         SettingsItem(
             icon = Icons.Default.Delete,
-            title = stringResource(R.string.clear_downloaded_reports),
-            titleColor = colorScheme.onSurfaceVariant,
-            showArrow = false,
-            onClick = {
-                HapticHelper.trigger(context, HapticHelper.Type.HEAVY)
-                onNavigateToDeleteAction(DeleteActionMode.REPORTS)
-            }
-        )
-        HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
-        SettingsItem(
-            icon = Icons.Default.Delete,
-            title = stringResource(R.string.delete_my_data),
+            title = stringResource(R.string.data_account_deletion),
+            value = if (hasPendingRequest) stringResource(R.string.request_status_pending) else null,
             titleColor = if (isLoggedIn) colorScheme.error else colorScheme.onSurfaceVariant,
-            showArrow = false,
+            showArrow = true,
             onClick = {
                 if (isLoggedIn) {
-                    HapticHelper.trigger(context, HapticHelper.Type.HEAVY)
-                    onNavigateToDeleteAction(DeleteActionMode.DATA)
-                }
-            }
-        )
-        HorizontalDivider(thickness = 1.dp, color = colorScheme.outlineVariant)
-        SettingsItem(
-            icon = Icons.Default.PersonRemove,
-            title = stringResource(R.string.delete_my_account),
-            titleColor = if (isLoggedIn) colorScheme.error else colorScheme.onSurfaceVariant,
-            showArrow = false,
-            onClick = {
-                if (isLoggedIn) {
-                    HapticHelper.trigger(context, HapticHelper.Type.HEAVY)
-                    onNavigateToDeleteAction(DeleteActionMode.ACCOUNT)
+                    HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                    onNavigateToDeletionOptions()
                 }
             }
         )

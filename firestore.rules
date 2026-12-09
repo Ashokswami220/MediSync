@@ -57,14 +57,12 @@ service cloud.firestore {
         && isZeroKhata(request.resource.data);
 
       // Owner can update their own profile (including activating a pre-registered placeholder
-      // by setting isPlaceholder = false, authUid, fcmToken), but CANNOT alter role or khata
+      // by setting isPlaceholder = false, authUid, fcmToken), but CANNOT alter role or khata.
+      // Direct user deletion is disabled — users submit requests in `deletion_requests`.
       allow update: if isPhoneOwner(userId)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'khata']);
 
-      // Owner can delete their own profile
-      allow delete: if isPhoneOwner(userId);
-
-      // Admins have full read/write access
+      // Admins have full read/write access (including approving account deletions)
       allow write: if isAdmin();
 
       // KHATA LEDGER ENTRIES SUBCOLLECTION — Custom IDs like "20261209_002510_DEBIT_500_k8m"
@@ -75,14 +73,35 @@ service cloud.firestore {
 
     // UPLOADED DOCUMENTS COLLECTION — Custom IDs like "919876543210_CBC_Report_20261209_002510_x7k"
     match /uploaded_documents/{docId} {
-      // Users can read and delete documents linked to their verified phone ID
+      // Users can read documents linked to their verified phone ID (deletion is admin-only via deletion_requests)
       // (Split direct-field rules so Firestore statically allows whereEqualTo list queries)
-      allow read, delete: if isAuthenticated() && verifiedPhone() != ''
+      allow read: if isAuthenticated() && verifiedPhone() != ''
         && resource.data.linkedUserUid == verifiedPhone();
-      allow read, delete: if isAuthenticated() && verifiedPhone() != ''
+      allow read: if isAuthenticated() && verifiedPhone() != ''
         && resource.data.linkedUserPhone == verifiedPhone();
 
       // Admins have full read/write access
+      allow read, write: if isAdmin();
+    }
+
+    // DELETION REQUESTS COLLECTION — Custom IDs like "919876543210_ACCOUNT_20261209_214500_k8m"
+    match /deletion_requests/{requestId} {
+      // Users can read their own requests (matches whereEqualTo("userUid", verifiedPhone))
+      allow read: if isAuthenticated() && verifiedPhone() != ''
+        && resource.data.userUid == verifiedPhone();
+
+      // Users can submit a new PENDING deletion request for themselves only
+      allow create: if isAuthenticated() && verifiedPhone() != ''
+        && request.resource.data.userUid == verifiedPhone()
+        && request.resource.data.status == 'PENDING'
+        && (request.resource.data.type == 'DATA' || request.resource.data.type == 'ACCOUNT');
+
+      // Users can cancel their own PENDING request
+      allow delete: if isAuthenticated() && verifiedPhone() != ''
+        && resource.data.userUid == verifiedPhone()
+        && resource.data.status == 'PENDING';
+
+      // Admins have full read/write access to review, approve, or reject requests
       allow read, write: if isAdmin();
     }
 

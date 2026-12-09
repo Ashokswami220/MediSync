@@ -24,7 +24,8 @@ data class KhataSummary(
     val lastTransactionAt: Long = 0L,
     val lastTransactionType: String = "",
     val lastTransactionAmount: Double = 0.0,
-    val hasKhataActivity: Boolean = false
+    val hasKhataActivity: Boolean = false,
+    val entryCount: Int = 0
 )
 
 /**

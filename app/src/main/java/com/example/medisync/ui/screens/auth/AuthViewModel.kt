@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed class AuthState {
     object Idle : AuthState()
@@ -122,30 +123,46 @@ class AuthViewModel(
         _authState.value = AuthState.Loading
 
         verificationJob = viewModelScope.launch {
-            authRepo.verifyPhoneNumber(activity, phoneE164, token)
-                .collect { event ->
-                    when (event) {
-                        is PhoneAuthEvent.CodeSent -> {
-                            resendToken = event.resendToken
-                            _otpSession.value = OtpSession(
-                                phoneE164 = phoneE164,
-                                verificationId = event.verificationId,
-                                resendSecondsLeft = 60
-                            )
-                            _authState.value = AuthState.Idle
-                            startResendCountdown()
-                        }
+            var receivedEvent = false
+            val stallGuard = launch {
+                delay(45_000L)
+                if (!receivedEvent && _authState.value is AuthState.Loading) {
+                    _authState.value = AuthState.Error(
+                        "Verification timed out. Please try again."
+                    )
+                    verificationJob?.cancel()
+                }
+            }
+            try {
+                authRepo.verifyPhoneNumber(activity, phoneE164, token)
+                    .collect { event ->
+                        receivedEvent = true
+                        stallGuard.cancel()
+                        when (event) {
+                            is PhoneAuthEvent.CodeSent -> {
+                                resendToken = event.resendToken
+                                _otpSession.value = OtpSession(
+                                    phoneE164 = phoneE164,
+                                    verificationId = event.verificationId,
+                                    resendSecondsLeft = 60
+                                )
+                                _authState.value = AuthState.Idle
+                                startResendCountdown()
+                            }
 
-                        is PhoneAuthEvent.VerificationCompleted -> {
-                            signInWithPhoneCredential(event.credential)
-                        }
+                            is PhoneAuthEvent.VerificationCompleted -> {
+                                signInWithPhoneCredential(event.credential)
+                            }
 
-                        is PhoneAuthEvent.VerificationFailed -> {
-                            Log.e("AuthViewModel", "Phone auth failed: ${event.message}")
-                            _authState.value = AuthState.Error(event.message)
+                            is PhoneAuthEvent.VerificationFailed -> {
+                                Log.e("AuthViewModel", "Phone auth failed: ${event.message}")
+                                _authState.value = AuthState.Error(event.message)
+                            }
                         }
                     }
-                }
+            } finally {
+                stallGuard.cancel()
+            }
         }
     }
 
@@ -216,22 +233,13 @@ class AuthViewModel(
             val existingProfile = result.getOrNull()
 
             if (existingProfile != null) {
-                val fcmToken = fetchFcmToken()
-                val updates = mutableMapOf<String, Any>()
-
                 if (existingProfile.isPlaceholder) {
-                    // Pre-registered by Doctor: activate the exact same document in place (zero-prompt!)
-                    updates["isPlaceholder"] = false
-                }
-                if (existingProfile.authUid != user.uid) {
-                    updates["authUid"] = user.uid
-                }
-                if (fcmToken.isNotBlank() && existingProfile.fcmToken != fcmToken) {
-                    updates["fcmToken"] = fcmToken
-                }
-
-                if (updates.isNotEmpty()) {
-                    val updateRes = userRepo.updateUserProfile(phoneId, updates)
+                    // Pre-registered by Doctor: activate in-place right away (don't block on FCM token!)
+                    val activationUpdates = mapOf<String, Any>(
+                        "isPlaceholder" to false,
+                        "authUid" to user.uid
+                    )
+                    val updateRes = userRepo.updateUserProfile(phoneId, activationUpdates)
                     if (updateRes.isFailure) {
                         _authState.value = AuthState.Error(
                             updateRes.exceptionOrNull()?.localizedMessage
@@ -245,13 +253,27 @@ class AuthViewModel(
                 if (!existingProfile.isPlaceholder && existingProfile.firstName.isBlank()) {
                     _otpSession.value = null
                     _authState.value = AuthState.NeedsInfo
+                    syncDeviceMetadataInBackground(
+                        phoneId = phoneId,
+                        firebaseAuthUid = user.uid,
+                        currentStoredAuthUid = existingProfile.authUid,
+                        currentStoredFcmToken = existingProfile.fcmToken
+                    )
                     return
                 }
 
+                // Navigate immediately; sync authUid & FCM token asynchronously so login feels instant
                 settingsManager.setUserRole(existingProfile.role.name)
                 settingsManager.setHasCompletedProfile(true)
                 _otpSession.value = null
                 _authState.value = AuthState.Success
+
+                syncDeviceMetadataInBackground(
+                    phoneId = phoneId,
+                    firebaseAuthUid = user.uid,
+                    currentStoredAuthUid = if (existingProfile.isPlaceholder) user.uid else existingProfile.authUid,
+                    currentStoredFcmToken = existingProfile.fcmToken
+                )
                 return
             }
 
@@ -296,18 +318,16 @@ class AuthViewModel(
                     return@launch
                 }
 
-                val fcmToken = fetchFcmToken()
-
                 // If doctor pre-registered this phone just now, activate in-place; else create at users/{phoneId}
+                // Don't block registration on slow FCM token retrieval — sync it right after in background.
                 val existing = userRepo.getUserProfileSync(phoneId).getOrNull()
                 val saveResult = if (existing != null) {
-                    val updates = mutableMapOf<String, Any>(
+                    val updates = mapOf<String, Any>(
                         "firstName" to cleanFirst,
                         "lastName" to cleanLast,
                         "isPlaceholder" to false,
                         "authUid" to currentUser.uid
                     )
-                    if (fcmToken.isNotBlank()) updates["fcmToken"] = fcmToken
                     userRepo.updateUserProfile(phoneId, updates)
                 } else {
                     val newProfile = UserProfile(
@@ -318,7 +338,7 @@ class AuthViewModel(
                         phoneNumber = phoneId,
                         role = UserRole.USER,
                         isPlaceholder = false,
-                        fcmToken = fcmToken
+                        fcmToken = ""
                     )
                     userRepo.createUserProfile(newProfile)
                 }
@@ -327,6 +347,12 @@ class AuthViewModel(
                     settingsManager.setUserRole(existing?.role?.name ?: UserRole.USER.name)
                     settingsManager.setHasCompletedProfile(true)
                     _authState.value = AuthState.Success
+                    syncDeviceMetadataInBackground(
+                        phoneId = phoneId,
+                        firebaseAuthUid = currentUser.uid,
+                        currentStoredAuthUid = currentUser.uid,
+                        currentStoredFcmToken = existing?.fcmToken.orEmpty()
+                    )
                 } else {
                     _authState.value = AuthState.Error(
                         saveResult.exceptionOrNull()?.localizedMessage ?: "Failed to save profile."
@@ -335,6 +361,31 @@ class AuthViewModel(
             } catch (e: Exception) {
                 Log.e("MediSync", "completeProfile FAILED", e)
                 _authState.value = AuthState.Error(e.message ?: "Failed to complete profile")
+            }
+        }
+    }
+
+    private fun syncDeviceMetadataInBackground(
+        phoneId: String,
+        firebaseAuthUid: String,
+        currentStoredAuthUid: String,
+        currentStoredFcmToken: String
+    ) {
+        viewModelScope.launch {
+            try {
+                val fcmToken = withTimeoutOrNull(5000L) { fetchFcmToken() }.orEmpty()
+                val updates = mutableMapOf<String, Any>()
+                if (firebaseAuthUid.isNotBlank() && currentStoredAuthUid != firebaseAuthUid) {
+                    updates["authUid"] = firebaseAuthUid
+                }
+                if (fcmToken.isNotBlank() && currentStoredFcmToken != fcmToken) {
+                    updates["fcmToken"] = fcmToken
+                }
+                if (updates.isNotEmpty()) {
+                    userRepo.updateUserProfile(phoneId, updates)
+                }
+            } catch (e: Exception) {
+                Log.d("AuthViewModel", "Background device metadata sync skipped: ${e.localizedMessage}")
             }
         }
     }

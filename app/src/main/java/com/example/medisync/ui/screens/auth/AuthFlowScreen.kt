@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.medisync.R
 import com.example.medisync.data.SettingsManager
+import com.example.medisync.ui.components.FiveFivePhoneVisualTransformation
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.PhoneNumberUtils
 import com.google.firebase.auth.FirebaseAuth
@@ -113,10 +114,10 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
 
-enum class AuthStep(val title: String) {
-    LANGUAGE("Choose a\nLanguage"),
-    LOGIN("Login"),
-    INFO("Enter\ninformation")
+enum class AuthStep(val titleRes: Int) {
+    LANGUAGE(R.string.choose_a_language_multiline),
+    LOGIN(R.string.login),
+    INFO(R.string.enter_information_multiline)
 }
 
 internal fun Context.findActivity(): Activity? {
@@ -176,7 +177,11 @@ fun AuthFlowScreen(
             }
 
             is AuthState.LoggedOut -> {
-                currentStep = AuthStep.LOGIN
+                // Only switch to LOGIN if user explicitly logged out from INFO/LOGIN;
+                // never override the initial LANGUAGE selection step on first launch!
+                if (currentStep != AuthStep.LANGUAGE) {
+                    currentStep = AuthStep.LOGIN
+                }
                 viewModel.resetState()
             }
 
@@ -214,12 +219,13 @@ fun AuthFlowScreen(
                         .statusBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val stepTitle = stringResource(currentStep.titleRes)
                     val headerText = if (currentStep == AuthStep.LOGIN && otpSession != null) {
                         if (isKeyboardVisible) stringResource(R.string.verify_otp_inline)
                         else stringResource(R.string.verify_otp)
                     } else {
-                        if (isKeyboardVisible) currentStep.title.replace("\n", " ")
-                        else currentStep.title
+                        if (isKeyboardVisible) stepTitle.replace("\n", " ")
+                        else stepTitle
                     }
                     AnimatedContent(
                         targetState = headerText,
@@ -444,9 +450,22 @@ fun AuthBackgroundShapes() {
 @Composable
 fun LangSelectionSheet(settingsManager: SettingsManager, onNext: () -> Unit) {
     val coroutineScope = rememberCoroutineScope()
-    var selectedLanguage by remember { mutableStateOf("English") }
+    val savedLanguage by settingsManager.languageFlow.collectAsState(initial = null)
+    var selectedLanguage by rememberSaveable { mutableStateOf("English") }
+    var hasUserPicked by rememberSaveable { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    LaunchedEffect(savedLanguage) {
+        if (!hasUserPicked && savedLanguage != null) {
+            selectedLanguage = savedLanguage!!
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             LanguageCard(
                 modifier = Modifier.fillMaxWidth(),
@@ -455,8 +474,11 @@ fun LangSelectionSheet(settingsManager: SettingsManager, onNext: () -> Unit) {
                 iconText = "A",
                 isSelected = selectedLanguage == "English",
                 onClick = {
-                    selectedLanguage = "English"
-                    coroutineScope.launch { settingsManager.setLanguage("English") }
+                    if (selectedLanguage != "English") {
+                        hasUserPicked = true
+                        selectedLanguage = "English"
+                        coroutineScope.launch { settingsManager.setLanguage("English") }
+                    }
                 }
             )
             LanguageCard(
@@ -466,14 +488,22 @@ fun LangSelectionSheet(settingsManager: SettingsManager, onNext: () -> Unit) {
                 iconText = "अ",
                 isSelected = selectedLanguage == "Hindi",
                 onClick = {
-                    selectedLanguage = "Hindi"
-                    coroutineScope.launch { settingsManager.setLanguage("Hindi") }
+                    if (selectedLanguage != "Hindi") {
+                        hasUserPicked = true
+                        selectedLanguage = "Hindi"
+                        coroutineScope.launch { settingsManager.setLanguage("Hindi") }
+                    }
                 }
             )
         }
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(24.dp))
         Button(
-            onClick = onNext,
+            onClick = {
+                coroutineScope.launch {
+                    settingsManager.setLanguage(selectedLanguage)
+                }
+                onNext()
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
@@ -658,7 +688,8 @@ fun PhoneOtpLoginSheet(
                     isError = showPhoneError,
                     enabled = !isLoading,
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.phone_number)) },
+                    placeholder = { Text(stringResource(R.string.phone_placeholder_five_five)) },
+                    visualTransformation = FiveFivePhoneVisualTransformation,
                     leadingIcon = {
                         Text(
                             text = stringResource(R.string.str_5417608170849053457),

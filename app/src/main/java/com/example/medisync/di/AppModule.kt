@@ -7,12 +7,15 @@ import com.example.medisync.repo.AuthRepository
 import com.example.medisync.repo.AuthRepositoryImpl
 import com.example.medisync.repo.ConfigRepository
 import com.example.medisync.repo.ConfigRepositoryImpl
+import com.example.medisync.repo.DeletionRequestRepository
+import com.example.medisync.repo.DeletionRequestRepositoryImpl
 import com.example.medisync.repo.DocumentRepository
 import com.example.medisync.repo.DocumentRepositoryImpl
 import com.example.medisync.repo.KhataRepository
 import com.example.medisync.repo.KhataRepositoryImpl
 import com.example.medisync.repo.UserRepository
 import com.example.medisync.repo.UserRepositoryImpl
+import com.example.medisync.ui.screens.admin.AdminDeletionRequestsViewModel
 import com.example.medisync.ui.screens.admin.AdminHomeViewModel
 import com.example.medisync.ui.screens.admin.AdminUserProfileViewModel
 import com.example.medisync.ui.screens.admin.UserDetailViewModel
@@ -53,6 +56,7 @@ val appModule = module {
     single<DocumentRepository> { DocumentRepositoryImpl(get()) }
     single<ConfigRepository> { ConfigRepositoryImpl(get()) }
     single<KhataRepository> { KhataRepositoryImpl(get(), get()) }
+    single<DeletionRequestRepository> { DeletionRequestRepositoryImpl(get(), get(), get()) }
 
     // Settings
     single { SettingsManager(androidContext()) }
@@ -68,4 +72,5 @@ val appModule = module {
     viewModel { AdminHomeViewModel(get(), get()) }
     viewModel { AdminKhataViewModel(get(), get(), get()) }
     viewModel { KhataDetailViewModel(get(), get()) }
+    viewModel { AdminDeletionRequestsViewModel(get(), get(), get()) }
 }

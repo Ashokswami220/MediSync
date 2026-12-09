@@ -38,7 +38,9 @@ import com.example.medisync.data.SettingsManager
 import com.example.medisync.model.MemberVitals
 import com.example.medisync.model.UserRole
 import com.example.medisync.ui.components.UploadProgressToast
+import com.example.medisync.ui.screens.admin.AdminDeletionRequestsScreen
 import com.example.medisync.ui.screens.admin.AdminEditContactsScreen
+import com.example.medisync.ui.screens.admin.AdminEditLegalLinksScreen
 import com.example.medisync.ui.screens.admin.UserDetailScreen
 import com.example.medisync.ui.screens.admin.UserProfileScreen
 import com.example.medisync.ui.screens.admin.khata.KhataDetailScreen
@@ -49,6 +51,7 @@ import com.example.medisync.ui.screens.auth.StandaloneLoginScreen
 import com.example.medisync.ui.screens.common.AboutUsScreen
 import com.example.medisync.ui.screens.common.DeleteActionMode
 import com.example.medisync.ui.screens.common.DeleteActionScreen
+import com.example.medisync.ui.screens.common.DeletionOptionsScreen
 import com.example.medisync.ui.screens.common.EditProfileScreen
 import com.example.medisync.utils.GlobalToastManager
 import androidx.compose.material.icons.Icons
@@ -69,24 +72,20 @@ val ANIM_EASING = FastOutSlowInEasing
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
 fun NavApp(
-    startDestination: String = Routes.MAIN_TABS
+    startDestination: String = Routes.MAIN_TABS,
+    initialRole: String = "USER"
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: startDestination
 
     val settingsManager = koinInject<SettingsManager>()
-    val cachedRoleString by settingsManager.userRoleFlow.collectAsState(initial = null)
+    val cachedRoleString by settingsManager.userRoleFlow.collectAsState(initial = initialRole)
     val coroutineScope = rememberCoroutineScope()
-
-    // Prevent flicker while DataStore loads initial value
-    if (cachedRoleString == null) {
-        return
-    }
 
     var activeRole by rememberSaveable { mutableStateOf<UserRole?>(null) }
     val currentRole =
-        activeRole ?: runCatching { UserRole.valueOf(cachedRoleString!!) }.getOrDefault(
+        activeRole ?: runCatching { UserRole.valueOf(cachedRoleString) }.getOrDefault(
             UserRole.USER
         )
 
@@ -375,9 +374,9 @@ fun NavApp(
                         },
                         onNavigateToEditProfile = { navigateToDest(Routes.EDIT_PROFILE) },
                         onNavigateToEditContacts = { navigateToDest(Routes.ADMIN_EDIT_CONTACTS) },
-                        onNavigateToDeleteAction = { mode ->
-                            navigateToDest("${Routes.DELETE_ACTION}/${mode.name}")
-                        },
+                        onNavigateToDeletionRequests = { navigateToDest(Routes.ADMIN_DELETION_REQUESTS) },
+                        onNavigateToEditLegalLinks = { navigateToDest(Routes.ADMIN_EDIT_LEGAL_LINKS) },
+                        onNavigateToDeletionOptions = { navigateToDest(Routes.DELETION_OPTIONS) },
                         onNavigateToAboutUs = { navigateToDest(Routes.ABOUT_US) },
                         onSignOut = {
                             coroutineScope.launch {
@@ -451,6 +450,33 @@ fun NavApp(
                         LaunchedEffect(Unit) { navController.popBackStack() }
                     }
                 }
+                composable(route = Routes.ADMIN_DELETION_REQUESTS) {
+                    if (currentRole == UserRole.ADMIN) {
+                        AdminDeletionRequestsScreen(
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    }
+                }
+                composable(route = Routes.ADMIN_EDIT_LEGAL_LINKS) {
+                    if (currentRole == UserRole.ADMIN) {
+                        AdminEditLegalLinksScreen(
+                            onBackClick = { navController.popBackStack() }
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    }
+                }
+                composable(route = Routes.DELETION_OPTIONS) {
+                    DeletionOptionsScreen(
+                        onBackClick = { navController.popBackStack() },
+                        onSelectMode = { mode ->
+                            navigateToDest("${Routes.DELETE_ACTION}/${mode.name}")
+                        },
+                        profileViewModel = profileViewModel
+                    )
+                }
                 composable(route = Routes.REPORT_DETAIL) {
                     ReportDetailScreen(
                         reportName = selectedReportName,
@@ -468,30 +494,17 @@ fun NavApp(
                     route = "${Routes.DELETE_ACTION}/{mode}",
                     arguments = listOf(navArgument("mode") { type = NavType.StringType })
                 ) { backStackEntry ->
-                    val modeString = backStackEntry.arguments?.getString("mode") ?: "ACCOUNT"
+                    val modeString = backStackEntry.arguments?.getString("mode") ?: "DATA"
                     val mode = try {
                         DeleteActionMode.valueOf(modeString)
                     } catch (_: Exception) {
-                        DeleteActionMode.ACCOUNT
+                        DeleteActionMode.DATA
                     }
                     DeleteActionScreen(
                         mode = mode,
                         profileViewModel = profileViewModel,
-                        onAccountDeleted = {
-                            coroutineScope.launch {
-                                settingsManager.setUserRole("USER")
-                            }
-                            authViewModel.signOut()
-                            navController.navigate(Routes.LOGIN) {
-                                popUpTo(navController.graph.id) { inclusive = true }
-                            }
-                        },
-                        onDataDeleted = {
-                            navController.popBackStack()
-                        },
-                        onReportsDeleted = {
-                            navController.popBackStack()
-                        }
+                        onBackClick = { navController.popBackStack() },
+                        onRequestSubmitted = { navController.popBackStack() }
                     )
                 }
                 composable(

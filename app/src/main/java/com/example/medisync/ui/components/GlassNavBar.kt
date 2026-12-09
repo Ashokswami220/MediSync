@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.Icon
@@ -96,7 +97,7 @@ fun GlassNavBar(
         UserRole.USER -> listOf(
             NavItem(Routes.USER_HOME, Icons.Default.Home, "Home"),
             NavItem(Routes.USER_REPORTS, Icons.Default.Assessment, "Reports"),
-            NavItem(Routes.SETTINGS, Icons.Default.Settings, "Settings")
+            NavItem(Routes.SETTINGS, Icons.Default.Person, "Profile")
         )
     }
 

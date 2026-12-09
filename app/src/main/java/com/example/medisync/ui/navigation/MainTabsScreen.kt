@@ -26,7 +26,6 @@ import com.example.medisync.ui.screens.admin.AdminHomeScreen
 import com.example.medisync.ui.screens.admin.UploadDataDialog
 import com.example.medisync.ui.screens.admin.UserListScreen
 import com.example.medisync.ui.screens.admin.khata.AdminKhataScreen
-import com.example.medisync.ui.screens.common.DeleteActionMode
 import com.example.medisync.ui.screens.common.ProfileViewModel
 import com.example.medisync.ui.screens.common.SettingsScreen
 import com.example.medisync.ui.screens.user.UserHomeScreen
@@ -56,7 +55,9 @@ fun MainTabsScreen(
     onNavigateToKhataDetail: (uid: String) -> Unit,
     onNavigateToEditProfile: () -> Unit,
     onNavigateToEditContacts: () -> Unit,
-    onNavigateToDeleteAction: (mode: DeleteActionMode) -> Unit,
+    onNavigateToDeletionRequests: () -> Unit,
+    onNavigateToEditLegalLinks: () -> Unit,
+    onNavigateToDeletionOptions: () -> Unit,
     onNavigateToAboutUs: () -> Unit,
     onSignOut: () -> Unit,
     onNavigateToLogin: () -> Unit
@@ -222,10 +223,13 @@ fun MainTabsScreen(
                             currentRole = currentRole,
                             onNavigateToEditProfile = onNavigateToEditProfile,
                             onNavigateToEditContacts = onNavigateToEditContacts,
-                            onNavigateToDeleteAction = onNavigateToDeleteAction,
+                            onNavigateToDeletionRequests = onNavigateToDeletionRequests,
+                            onNavigateToEditLegalLinks = onNavigateToEditLegalLinks,
+                            onNavigateToDeletionOptions = onNavigateToDeletionOptions,
                             onNavigateToAboutUs = onNavigateToAboutUs,
                             onNavigateToLogin = onNavigateToLogin,
-                            onSignOut = onSignOut
+                            onSignOut = onSignOut,
+                            profileViewModel = profileViewModel
                         )
                     }
                 }

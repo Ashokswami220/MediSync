@@ -73,6 +73,7 @@ class Converters {
             put("lastTransactionType", summary.lastTransactionType)
             put("lastTransactionAmount", summary.lastTransactionAmount)
             put("hasKhataActivity", summary.hasKhataActivity)
+            put("entryCount", summary.entryCount)
         }.toString()
     }
 
@@ -88,7 +89,8 @@ class Converters {
                 lastTransactionAt = json.optLong("lastTransactionAt", 0L),
                 lastTransactionType = json.optString("lastTransactionType", ""),
                 lastTransactionAmount = json.optDouble("lastTransactionAmount", 0.0),
-                hasKhataActivity = json.optBoolean("hasKhataActivity", false)
+                hasKhataActivity = json.optBoolean("hasKhataActivity", false),
+                entryCount = json.optInt("entryCount", 0)
             )
         } catch (_: Exception) {
             KhataSummary()

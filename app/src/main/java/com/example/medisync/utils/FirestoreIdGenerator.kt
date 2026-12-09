@@ -85,4 +85,18 @@ object FirestoreIdGenerator {
         val nameSlug = sanitizeSlug(name.lowercase(Locale.US), maxLength = 24)
         return "${catSlug}_${nameSlug}_${formatTimestamp(timestamp)}_${shortSuffix()}"
     }
+
+    /**
+     * Custom Document ID for `deletion_requests/{id}`.
+     * Example: "919876543210_ACCOUNT_20261209_214500_k8m"
+     */
+    fun deletionRequestId(
+        userPhone: String,
+        type: String,
+        timestamp: Long = System.currentTimeMillis()
+    ): String {
+        val phoneDigits = PhoneNumberUtils.toWhatsAppDigits(userPhone).ifBlank { "user" }
+        val typeSlug = sanitizeSlug(type.uppercase(Locale.US), maxLength = 12)
+        return "${phoneDigits}_${typeSlug}_${formatTimestamp(timestamp)}_${shortSuffix()}"
+    }
 }

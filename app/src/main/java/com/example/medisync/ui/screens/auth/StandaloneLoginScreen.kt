@@ -146,12 +146,13 @@ fun StandaloneLoginScreen(
                         .statusBarsPadding(),
                     contentAlignment = Alignment.Center
                 ) {
+                    val stepTitle = stringResource(currentStep.titleRes)
                     val headerText = if (currentStep == AuthStep.LOGIN && otpSession != null) {
                         if (isKeyboardVisible) stringResource(R.string.verify_otp_inline)
                         else stringResource(R.string.verify_otp)
                     } else {
-                        if (isKeyboardVisible) currentStep.title.replace("\n", " ")
-                        else currentStep.title
+                        if (isKeyboardVisible) stepTitle.replace("\n", " ")
+                        else stepTitle
                     }
                     AnimatedContent(
                         targetState = headerText,

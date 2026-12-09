@@ -79,6 +79,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,6 +88,7 @@ import coil.compose.AsyncImage
 import com.example.medisync.R
 import com.example.medisync.model.ContactModel
 import com.example.medisync.ui.components.AdConfig
+import com.example.medisync.ui.components.FoldedDocContainer
 import com.example.medisync.ui.components.HomeTopBar
 import com.example.medisync.ui.components.HorizEmptyReportsState
 import com.example.medisync.ui.components.NotLoggedInState
@@ -759,73 +761,80 @@ fun RecentReportsSection(
                     )
                 } else {
                     Spacer(modifier = Modifier.height(16.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, colorScheme.outlineVariant)
+                    FoldedDocContainer(
+                        modifier = Modifier.fillMaxWidth(),
+                        foldSize = 22.dp,
+                        backgroundColor = colorScheme.surface,
+                        borderColor = colorScheme.outlineVariant
                     ) {
-                        recentDocs.forEachIndexed { index, doc ->
-                            Box(
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            recentDocs.forEachIndexed { index, doc ->
                                 Box(
                                     modifier = Modifier
-                                        .matchParentSize()
-                                        .background(colorScheme.surface)
+                                        .fillMaxWidth()
                                         .clickable {
                                             onNavigateToReportDetail(
                                                 doc.documentName, doc.fileUrl
                                             )
                                         }
-                                )
-                                Row(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(colorScheme.secondary.copy(alpha = 0.07f)),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        modifier = Modifier.padding(
+                                            start = if (index == 0) 20.dp else 16.dp,
+                                            end = 16.dp,
+                                            top = if (index == 0) 22.dp else 16.dp,
+                                            bottom = 16.dp
+                                        ),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(colorScheme.secondary.copy(alpha = 0.07f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.MedicalInformation,
+                                                contentDescription = null,
+                                                tint = colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(16.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = doc.documentName,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 16.sp,
+                                                color = colorScheme.onBackground,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = "${
+                                                    dateFormatter.format(
+                                                        Date(doc.uploadedAt)
+                                                    )
+                                                } • ${doc.linkedMember}",
+                                                fontSize = 13.sp,
+                                                color = colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         Icon(
-                                            imageVector = Icons.Default.MedicalInformation,
+                                            imageVector = Icons.Default.ChevronRight,
                                             contentDescription = null,
                                             tint = colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(16.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = doc.documentName,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 16.sp,
-                                            color = colorScheme.onBackground,
-                                            maxLines = 1
-                                        )
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = "${
-                                                dateFormatter.format(
-                                                    Date(doc.uploadedAt)
-                                                )
-                                            } • ${doc.linkedMember}",
-                                            fontSize = 13.sp,
-                                            color = colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = null,
-                                        tint = colorScheme.onSurfaceVariant
+                                }
+                                if (index < recentDocs.size - 1) {
+                                    HorizontalDivider(
+                                        thickness = 1.dp, color = colorScheme.outlineVariant
                                     )
                                 }
-                            }
-                            if (index < recentDocs.size - 1) {
-                                HorizontalDivider(
-                                    thickness = 1.dp, color = colorScheme.outlineVariant
-                                )
                             }
                         }
                     }

@@ -1,7 +1,8 @@
 const { initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
 const { getFirestore } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
-const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { logger } = require("firebase-functions");
 
 initializeApp();
@@ -92,6 +93,8 @@ exports.notifyOnReportUploaded = onDocumentCreated(
         priority: "high",
         notification: {
           channelId: REPORTS_CHANNEL_ID,
+          icon: "ic_notification",
+          color: "#007980",
           sound: "default",
         },
       },
@@ -123,6 +126,64 @@ exports.notifyOnReportUploaded = onDocumentCreated(
           userId: targetUserRef.id,
         });
       }
+    }
+  }
+);
+
+/**
+ * When an admin approves an ACCOUNT deletion request in `deletion_requests/{requestId}`,
+ * automatically deletes the user's Firebase Auth account so deletion is complete end-to-end.
+ */
+exports.onDeletionRequestApproved = onDocumentUpdated(
+  {
+    document: "deletion_requests/{requestId}",
+    region: REGION,
+  },
+  async (event) => {
+    const before = event.data && event.data.before ? event.data.before.data() : null;
+    const after = event.data && event.data.after ? event.data.after.data() : null;
+    if (!before || !after) return;
+
+    // Only run on transition into APPROVED for ACCOUNT deletion requests
+    if (before.status === "APPROVED" || after.status !== "APPROVED") return;
+    if (after.type !== "ACCOUNT") return;
+
+    const requestId = event.params.requestId;
+    const auth = getAuth();
+    const authUid = (after.authUid || "").trim();
+    const phone = (after.userPhone || after.userUid || "").trim();
+
+    try {
+      if (authUid) {
+        await auth.deleteUser(authUid);
+        logger.info("Deleted Firebase Auth user via authUid", { requestId, authUid });
+        return;
+      }
+
+      if (phone) {
+        const userRecord = await auth.getUserByPhoneNumber(phone);
+        await auth.deleteUser(userRecord.uid);
+        logger.info("Deleted Firebase Auth user via phone lookup", {
+          requestId,
+          uid: userRecord.uid,
+          phone,
+        });
+      }
+    } catch (error) {
+      const code = error && error.code ? String(error.code) : "";
+      if (code === "auth/user-not-found") {
+        logger.info("Firebase Auth user already deleted or never signed in", {
+          requestId,
+          authUid,
+          phone,
+        });
+        return;
+      }
+      logger.error("Failed to delete Firebase Auth user on approved account request", {
+        requestId,
+        code,
+        error: error.message,
+      });
     }
   }
 );

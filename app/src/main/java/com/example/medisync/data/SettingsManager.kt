@@ -9,10 +9,17 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
+
+data class InitialAppSettings(
+    val onboardingCompleted: Boolean = false,
+    val userRole: String = "USER",
+    val appearance: String = "Light"
+)
 
 class SettingsManager(private val context: Context) {
     companion object {
@@ -48,6 +55,15 @@ class SettingsManager(private val context: Context) {
         preferences[HAS_COMPLETED_PROFILE_KEY] ?: false
     }
 
+    suspend fun readInitialSettings(): InitialAppSettings {
+        val prefs = context.dataStore.data.first()
+        return InitialAppSettings(
+            onboardingCompleted = prefs[ONBOARDING_COMPLETED_KEY] ?: false,
+            userRole = prefs[USER_ROLE_KEY] ?: "USER",
+            appearance = prefs[APPEARANCE_KEY] ?: "Light"
+        )
+    }
+
     suspend fun setHapticsEnabled(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[HAPTICS_KEY] = enabled
@@ -78,7 +94,10 @@ class SettingsManager(private val context: Context) {
         }
         val tag = if (language == "Hindi") "hi" else "en"
         withContext(Dispatchers.Main) {
-            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+            val currentTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+            if (!currentTags.equals(tag, ignoreCase = true)) {
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+            }
         }
     }
 

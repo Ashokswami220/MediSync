@@ -155,13 +155,76 @@
     <string name="contact_removed">Contact removed</string>
     <string name="name_is_required">Name is required</string>
     <string name="data_is_updating">Data is updating…</string>
-    <string name="delete_account_title">Delete account</string>
-    <string name="delete_data_title">Delete my data</string>
-    <string name="clear_reports_title">Clear local reports</string>
-    <string name="delete_account_subtitle">If you proceed with the deletion of your account, you will lose access to all your synced medical reports, history, and preferences. This action is permanent and cannot be undone.</string>
-    <string name="delete_data_subtitle">If you proceed with the deletion of your data, all your synced medical reports, history, and preferences will be permanently wiped. This action cannot be undone.</string>
-    <string name="clear_reports_subtitle">This will remove downloaded reports from your device to free up space. Your reports will NOT be deleted from the database and you can view them again anytime.</string>
-    <string name="clear_downloaded_reports">Clear Downloaded Reports</string>
+    <string name="profile">Profile</string>
+    <string name="phone_placeholder_five_five">98765 43210</string>
+
+    <!-- Data & Account Deletion Requests -->
+    <string name="data_account_deletion">Data &amp; Account Deletion</string>
+    <string name="choose_deletion_request_type">What would you like to request?</string>
+    <string name="deletion_request_timeline_note">For your data safety, deletion requests are reviewed and processed by Balaji Medilab admin within 3–7 business days.</string>
+    <string name="delete_my_data_card_desc">Remove medical reports, vitals &amp; family members</string>
+    <string name="delete_my_account_card_desc">Permanently delete your account &amp; all records</string>
+    <string name="your_deletion_requests">YOUR REQUESTS</string>
+    <string name="request_status_pending">Pending</string>
+    <string name="request_status_approved">Approved</string>
+    <string name="request_status_rejected">Rejected</string>
+    <string name="admin_note_format">Admin note: %1$s</string>
+    <string name="cancel_request">Cancel Request</string>
+    <string name="cancelling">Cancelling…</string>
+    <string name="request_delete_account_title">Request account deletion</string>
+    <string name="request_delete_data_title">Request data deletion</string>
+    <string name="request_delete_account_subtitle">Submitting this request will notify the Balaji Medilab admin to permanently delete your account, login credentials, synced medical reports, and history. Requests are reviewed and completed within 3–7 business days. Once approved, this action cannot be undone.</string>
+    <string name="request_delete_data_subtitle">Submitting this request will notify the Balaji Medilab admin to permanently wipe your synced medical reports, vitals, and family member details while keeping your account active. Requests are reviewed and completed within 3–7 business days.</string>
+    <string name="deletion_request_already_pending">You already have a pending request of this type. Our admin will review it shortly, or you can cancel it from the previous screen.</string>
+    <string name="deletion_reason_optional">Reason (Optional)</string>
+    <string name="deletion_reason_placeholder">Let us know why you want this deleted…</string>
+    <string name="submit_deletion_request">Submit Deletion Request</string>
+    <string name="request_already_submitted">Request Already Pending</string>
+
+    <!-- Admin Deletion Requests -->
+    <string name="deletion_requests">Deletion Requests</string>
+    <string name="review_deletion_requests_subtitle">Review user data &amp; account deletion requests</string>
+    <string name="pending_count_badge">%1$d pending</string>
+    <string name="filter_processed">Processed</string>
+    <string name="filter_all">All</string>
+    <string name="no_deletion_requests">No deletion requests found</string>
+    <string name="confirm_approve_account_deletion">Approve Account Deletion?</string>
+    <string name="confirm_approve_data_deletion">Approve Data Deletion?</string>
+    <string name="approve_account_deletion_desc">This will permanently delete %1$s\'s account, all medical reports, vitals, and Khata records. This cannot be undone.</string>
+    <string name="approve_data_deletion_desc">This will permanently delete %1$s\'s medical reports, vitals, and family members while keeping their account active.</string>
+    <string name="khata_due_warning_format">Warning: Patient still has %1$s pending Khata due.</string>
+    <string name="admin_note_optional">Admin note (Optional)</string>
+    <string name="approve_and_delete">Approve &amp; Delete</string>
+    <string name="reject_deletion_request">Reject Deletion Request?</string>
+    <string name="reject_deletion_request_desc">The user\'s data and account will remain untouched. You can add an optional note explaining why.</string>
+    <string name="reject">Reject</string>
+    <string name="badge_delete_account">DELETE ACCOUNT</string>
+    <string name="badge_delete_data">DELETE DATA</string>
+    <string name="reviewed_at_format">Reviewed: %1$s</string>
+
+    <!-- Legal & App Links -->
+    <string name="legal">LEGAL</string>
+    <string name="privacy_policy">Privacy Policy</string>
+    <string name="terms_of_service">Terms of Service</string>
+    <string name="legal_links">App &amp; Legal Links</string>
+    <string name="manage_legal_links_subtitle">Update Legal, Contact, Rate &amp; Share links</string>
+    <string name="legal_links_info_note">Updated links take effect immediately for all users without an app update. If you change the Privacy Policy URL, remember to keep it synced in Google Play Console.</string>
+    <string name="privacy_policy_url">Privacy Policy URL</string>
+    <string name="terms_of_service_url">Terms of Service URL</string>
+    <string name="support_and_app_links">SUPPORT &amp; APP LINKS</string>
+    <string name="contact_us_url">Contact Us Link</string>
+    <string name="rate_app_url">Rate App URL</string>
+    <string name="share_app_url">Share App URL</string>
+    <string name="test_link">Test</string>
+    <string name="reset_default_links">Reset to Defaults</string>
+    <string name="save_legal_links">Save Links</string>
+    <string name="invalid_https_url_error">Enter a valid URL starting with https://</string>
+    <string name="invalid_contact_url_error">Enter a valid https://, mailto:, or tel: link</string>
+
+    <!-- Auth Flow Headers -->
+    <string name="choose_a_language_multiline">Choose a\nLanguage</string>
+    <string name="login">Login</string>
+    <string name="enter_information_multiline">Enter\ninformation</string>
 
     <!-- Phone OTP Auth -->
     <string name="verify_otp">Verify\nOTP</string>

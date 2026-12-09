@@ -148,13 +148,76 @@
     <string name="contact_removed">संपर्क हटा दिया गया</string>
     <string name="name_is_required">नाम आवश्यक है</string>
     <string name="data_is_updating">डेटा अपडेट हो रहा है…</string>
-    <string name="delete_account_title">खाता हटाएं</string>
-    <string name="delete_data_title">मेरा डेटा हटाएं</string>
-    <string name="clear_reports_title">स्थानीय रिपोर्ट साफ़ करें</string>
-    <string name="delete_account_subtitle">यदि आप अपना खाता हटाने के साथ आगे बढ़ते हैं, तो आप अपने सभी सिंक किए गए मेडिकल रिपोर्ट, इतिहास और प्राथमिकताओं तक पहुंच खो देंगे। यह कार्रवाई स्थायी है और इसे पूर्ववत नहीं किया जा सकता है।</string>
-    <string name="delete_data_subtitle">यदि आप अपने डेटा को हटाने के साथ आगे बढ़ते हैं, तो आपके सभी सिंक किए गए मेडिकल रिपोर्ट, इतिहास और प्राथमिकताएं स्थायी रूप से मिटा दी जाएंगी। यह कार्रवाई पूर्ववत नहीं की जा सकती।</string>
-    <string name="clear_reports_subtitle">यह स्थान खाली करने के लिए आपके डिवाइस से डाउनलोड की गई रिपोर्ट को हटा देगा। आपकी रिपोर्ट डेटाबेस से नहीं हटाई जाएंगी और आप उन्हें कभी भी फिर से देख सकते हैं।</string>
-    <string name="clear_downloaded_reports">स्थानीय रिपोर्ट साफ़ करें</string>
+    <string name="profile">प्रोफ़ाइल</string>
+    <string name="phone_placeholder_five_five">98765 43210</string>
+
+    <!-- Data & Account Deletion Requests -->
+    <string name="data_account_deletion">डेटा और खाता हटाना</string>
+    <string name="choose_deletion_request_type">आप क्या अनुरोध करना चाहते हैं?</string>
+    <string name="deletion_request_timeline_note">आपकी डेटा सुरक्षा के लिए, हटाने के अनुरोधों की समीक्षा बालाजी मेडीलैब एडमिन द्वारा 3–7 कार्य दिवसों में की जाती है।</string>
+    <string name="delete_my_data_card_desc">मेडिकल रिपोर्ट, वाइटल्स और परिवार के सदस्य हटाएं</string>
+    <string name="delete_my_account_card_desc">खाता और सभी रिकॉर्ड स्थायी रूप से हटाएं</string>
+    <string name="your_deletion_requests">आपके अनुरोध</string>
+    <string name="request_status_pending">लंबित</string>
+    <string name="request_status_approved">स्वीकृत</string>
+    <string name="request_status_rejected">अस्वीकृत</string>
+    <string name="admin_note_format">एडमिन नोट: %1$s</string>
+    <string name="cancel_request">अनुरोध रद्द करें</string>
+    <string name="cancelling">रद्द हो रहा है…</string>
+    <string name="request_delete_account_title">खाता हटाने का अनुरोध</string>
+    <string name="request_delete_data_title">डेटा हटाने का अनुरोध</string>
+    <string name="request_delete_account_subtitle">यह अनुरोध सबमिट करने पर बालाजी मेडीलैब एडमिन को आपका खाता, लॉगिन, मेडिकल रिपोर्ट और इतिहास स्थायी रूप से हटाने की सूचना मिलेगी। अनुरोध 3–7 कार्य दिवसों में पूरे किए जाते हैं।</string>
+    <string name="request_delete_data_subtitle">यह अनुरोध सबमिट करने पर बालाजी मेडीलैब एडमिन आपकी मेडिकल रिपोर्ट, वाइटल्स और परिवार के सदस्यों का विवरण हटा देगा, जबकि आपका खाता सक्रिय रहेगा। अनुरोध 3–7 कार्य दिवसों में पूरे किए जाते हैं।</string>
+    <string name="deletion_request_already_pending">इस प्रकार का आपका एक अनुरोध पहले से लंबित है। एडमिन जल्द इसकी समीक्षा करेगा, या आप पिछली स्क्रीन से इसे रद्द कर सकते हैं।</string>
+    <string name="deletion_reason_optional">कारण (वैकल्पिक)</string>
+    <string name="deletion_reason_placeholder">बताएं कि आप इसे क्यों हटाना चाहते हैं…</string>
+    <string name="submit_deletion_request">अनुरोध सबमिट करें</string>
+    <string name="request_already_submitted">अनुरोध पहले से लंबित है</string>
+
+    <!-- Admin Deletion Requests -->
+    <string name="deletion_requests">हटाने के अनुरोध</string>
+    <string name="review_deletion_requests_subtitle">उपयोगकर्ता डेटा और खाता हटाने के अनुरोध देखें</string>
+    <string name="pending_count_badge">%1$d लंबित</string>
+    <string name="filter_processed">पूर्ण</string>
+    <string name="filter_all">सभी</string>
+    <string name="no_deletion_requests">कोई हटाने का अनुरोध नहीं मिला</string>
+    <string name="confirm_approve_account_deletion">खाता हटाने की स्वीकृति दें?</string>
+    <string name="confirm_approve_data_deletion">डेटा हटाने की स्वीकृति दें?</string>
+    <string name="approve_account_deletion_desc">इससे %1$s का खाता, सभी मेडिकल रिपोर्ट, वाइटल्स और खाता रिकॉर्ड स्थायी रूप से हट जाएंगे। इसे पूर्ववत नहीं किया जा सकता।</string>
+    <string name="approve_data_deletion_desc">इससे %1$s की सभी मेडिकल रिपोर्ट, वाइटल्स और परिवार के सदस्य हट जाएंगे, जबकि खाता सक्रिय रहेगा।</string>
+    <string name="khata_due_warning_format">चेतावनी: इस मरीज़ पर अभी %1$s खाता बकाया है।</string>
+    <string name="admin_note_optional">एडमिन नोट (वैकल्पिक)</string>
+    <string name="approve_and_delete">स्वीकृत करें और हटाएं</string>
+    <string name="reject_deletion_request">अनुरोध अस्वीकार करें?</string>
+    <string name="reject_deletion_request_desc">उपयोगकर्ता का डेटा और खाता सुरक्षित रहेगा। आप चाहें तो कारण लिख सकते हैं।</string>
+    <string name="reject">अस्वीकार करें</string>
+    <string name="badge_delete_account">खाता हटाना</string>
+    <string name="badge_delete_data">डेटा हटाना</string>
+    <string name="reviewed_at_format">समीक्षा: %1$s</string>
+
+    <!-- Legal & App Links -->
+    <string name="legal">कानूनी</string>
+    <string name="privacy_policy">गोपनीयता नीति</string>
+    <string name="terms_of_service">सेवा की शर्तें</string>
+    <string name="legal_links">ऐप और कानूनी लिंक</string>
+    <string name="manage_legal_links_subtitle">कानूनी, संपर्क, रेटिंग और शेयर लिंक अपडेट करें</string>
+    <string name="legal_links_info_note">अपडेट किए गए लिंक बिना ऐप अपडेट के सभी उपयोगकर्ताओं के लिए तुरंत लागू हो जाते हैं। यदि आप गोपनीयता नीति URL बदलते हैं, तो उसे Google Play Console में भी अपडेट रखें।</string>
+    <string name="privacy_policy_url">गोपनीयता नीति URL</string>
+    <string name="terms_of_service_url">सेवा की शर्तें URL</string>
+    <string name="support_and_app_links">सहायता और ऐप लिंक</string>
+    <string name="contact_us_url">संपर्क लिंक (Contact Us)</string>
+    <string name="rate_app_url">ऐप रेटिंग URL (Rate App)</string>
+    <string name="share_app_url">ऐप शेयर URL (Share)</string>
+    <string name="test_link">जाँचें</string>
+    <string name="reset_default_links">डिफ़ॉल्ट पर रीसेट करें</string>
+    <string name="save_legal_links">लिंक सहेजें</string>
+    <string name="invalid_https_url_error">https:// से शुरू होने वाला वैध URL दर्ज करें</string>
+    <string name="invalid_contact_url_error">वैध https://, mailto:, या tel: लिंक दर्ज करें</string>
+
+    <!-- Auth Flow Headers -->
+    <string name="choose_a_language_multiline">भाषा\nचुनें</string>
+    <string name="login">लॉगिन</string>
+    <string name="enter_information_multiline">जानकारी\nदर्ज करें</string>
 
     <!-- Phone OTP Auth -->
     <string name="verify_otp">OTP\nसत्यापित करें</string>

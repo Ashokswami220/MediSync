@@ -1,15 +1,18 @@
 package com.example.medisync
 
 import android.Manifest
+import android.content.res.Configuration
 import android.graphics.Color.TRANSPARENT
 import android.os.Build
 import android.os.Bundle
+import android.view.ViewGroup
 import androidx.activity.SystemBarStyle.Companion.auto
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -34,11 +37,23 @@ import com.example.medisync.ui.theme.LocalAppearance
 import com.example.medisync.ui.theme.MediSyncTheme
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.HapticHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.inject
 import com.google.android.gms.ads.MobileAds
 
 class MainActivity : AppCompatActivity() {
     private val settingsManager: SettingsManager by inject()
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Propagate locale/theme config changes directly to Compose so stringResource()
+        // updates smoothly in-place without tearing down navigation or flashing the screen.
+        val root = window?.decorView?.findViewById<ViewGroup>(android.R.id.content)
+        val composeView = root?.getChildAt(0) as? ComposeView
+        composeView?.dispatchConfigurationChanged(newConfig)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -47,8 +62,16 @@ class MainActivity : AppCompatActivity() {
 
         HapticHelper.init()
 
+        // Read initial DataStore snapshot once so NavHost mounts on frame 1 (prevents black flash
+        // and preserves NavController back stack across locale/config changes).
+        val initialSettings = runBlocking(Dispatchers.IO) {
+            settingsManager.readInitialSettings()
+        }
+
         setContent {
-            val storedAppearance by settingsManager.appearanceFlow.collectAsState(initial = "Light")
+            val storedAppearance by settingsManager.appearanceFlow.collectAsState(
+                initial = initialSettings.appearance
+            )
             val appearanceState = remember(storedAppearance) { mutableStateOf(storedAppearance) }
 
             LaunchedEffect(appearanceState.value) {
@@ -88,39 +111,31 @@ class MainActivity : AppCompatActivity() {
             }
 
             val onboardingCompleted by settingsManager.onboardingCompletedFlow.collectAsState(
-                initial = null
+                initial = initialSettings.onboardingCompleted
             )
 
-            if (onboardingCompleted == null) {
-                // Wait for the flow to emit the first value
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black)
-                )
-            } else {
-                val startDest = if (onboardingCompleted == true) {
-                    Routes.MAIN_TABS
-                } else {
-                    Routes.CAROUSEL
-                }
+            val startDest = remember(initialSettings.onboardingCompleted) {
+                if (onboardingCompleted) Routes.MAIN_TABS else Routes.CAROUSEL
+            }
 
-                CompositionLocalProvider(LocalAppearance provides appearanceState) {
-                    MediSyncTheme(darkTheme = darkTheme) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            NavApp(startDestination = startDest)
+            CompositionLocalProvider(LocalAppearance provides appearanceState) {
+                MediSyncTheme(darkTheme = darkTheme) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        NavApp(
+                            startDestination = startDest,
+                            initialRole = initialSettings.userRole
+                        )
 
-                            val toastState by GlobalToastManager.toastState.collectAsState()
-                            CustomToast(
-                                message = toastState.message,
-                                isVisible = toastState.isVisible,
-                                icon = toastState.icon,
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 105.dp),
-                                onDismiss = { GlobalToastManager.dismissToast() }
-                            )
-                        }
+                        val toastState by GlobalToastManager.toastState.collectAsState()
+                        CustomToast(
+                            message = toastState.message,
+                            isVisible = toastState.isVisible,
+                            icon = toastState.icon,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 105.dp),
+                            onDismiss = { GlobalToastManager.dismissToast() }
+                        )
                     }
                 }
             }

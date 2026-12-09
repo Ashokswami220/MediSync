@@ -12,6 +12,8 @@ object Routes {
     const val USER_DETAIL = "user_detail_screen"
     const val ADMIN_USER_PROFILE = "admin_user_profile_screen"
     const val ADMIN_EDIT_CONTACTS = "admin_edit_contacts_screen"
+    const val ADMIN_DELETION_REQUESTS = "admin_deletion_requests_screen"
+    const val ADMIN_EDIT_LEGAL_LINKS = "admin_edit_legal_links_screen"
 
     // Auth Screens
     const val AUTH_FLOW = "auth_flow_screen"
@@ -21,6 +23,7 @@ object Routes {
     const val ABOUT_US = "about_us_screen"
     const val SETTINGS = "settings_screen"
     const val EDIT_PROFILE = "edit_profile_screen"
+    const val DELETION_OPTIONS = "deletion_options_screen"
     const val DELETE_ACTION = "delete_action_screen"
 
     // Onboarding Screens

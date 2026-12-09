@@ -47,6 +47,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.LoadingIndicatorDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -304,8 +305,10 @@ fun AdminKhataScreen(
 
     // Choice Sheet: Multi-select Contacts | Multi-select Existing Patients | Manual Entry
     if (showAddChoiceSheet) {
+        val choiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showAddChoiceSheet = false },
+            sheetState = choiceSheetState,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             containerColor = colorScheme.background,
             dragHandle = null
