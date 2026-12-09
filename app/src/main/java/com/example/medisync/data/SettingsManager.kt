@@ -111,17 +111,35 @@ class SettingsManager(private val context: Context) {
         }
     }
 
+    private fun parseCooldownRecord(obj: JSONObject?): OtpCooldownRecord? {
+        if (obj == null) return null
+        return OtpCooldownRecord(
+            attempts = obj.optInt("attempts", 0),
+            lastSentAtMillis = obj.optLong("lastSentAtMillis", 0L),
+            nextAllowedAtMillis = obj.optLong("nextAllowedAtMillis", 0L),
+            successfulLogins = obj.optInt("successfulLogins", 0),
+            lastLoginAtMillis = obj.optLong("lastLoginAtMillis", 0L),
+            loginCooldownUntilMillis = obj.optLong("loginCooldownUntilMillis", 0L)
+        )
+    }
+
+    private fun serializeCooldownRecord(record: OtpCooldownRecord): JSONObject {
+        return JSONObject().apply {
+            put("attempts", record.attempts)
+            put("lastSentAtMillis", record.lastSentAtMillis)
+            put("nextAllowedAtMillis", record.nextAllowedAtMillis)
+            put("successfulLogins", record.successfulLogins)
+            put("lastLoginAtMillis", record.lastLoginAtMillis)
+            put("loginCooldownUntilMillis", record.loginCooldownUntilMillis)
+        }
+    }
+
     suspend fun getOtpCooldownRecord(phoneE164: String): OtpCooldownRecord? {
         if (phoneE164.isBlank()) return null
         val raw = context.dataStore.data.first()[OTP_COOLDOWN_MAP_KEY] ?: return null
         return try {
             val root = JSONObject(raw)
-            val entry = root.optJSONObject(phoneE164) ?: return null
-            OtpCooldownRecord(
-                attempts = entry.optInt("attempts", 0),
-                lastSentAtMillis = entry.optLong("lastSentAtMillis", 0L),
-                nextAllowedAtMillis = entry.optLong("nextAllowedAtMillis", 0L)
-            )
+            parseCooldownRecord(root.optJSONObject(phoneE164))
         } catch (_: Exception) {
             null
         }
@@ -137,29 +155,31 @@ class SettingsManager(private val context: Context) {
                 JSONObject(preferences[OTP_COOLDOWN_MAP_KEY] ?: "{}")
             }.getOrElse { JSONObject() }
 
-            val prevObj = root.optJSONObject(phoneE164)
-            val prevRecord = prevObj?.let {
-                OtpCooldownRecord(
-                    attempts = it.optInt("attempts", 0),
-                    lastSentAtMillis = it.optLong("lastSentAtMillis", 0L),
-                    nextAllowedAtMillis = it.optLong("nextAllowedAtMillis", 0L)
-                )
-            }
-
+            val prevRecord = parseCooldownRecord(root.optJSONObject(phoneE164))
             val next = OtpCooldownPolicy.nextRecordAfterSend(prevRecord, nowMillis)
             cooldownSeconds = OtpCooldownPolicy.cooldownSecondsForAttempt(next.attempts)
 
-            root.put(
-                phoneE164,
-                JSONObject().apply {
-                    put("attempts", next.attempts)
-                    put("lastSentAtMillis", next.lastSentAtMillis)
-                    put("nextAllowedAtMillis", next.nextAllowedAtMillis)
-                }
-            )
+            root.put(phoneE164, serializeCooldownRecord(next))
             preferences[OTP_COOLDOWN_MAP_KEY] = root.toString()
         }
         return cooldownSeconds
+    }
+
+    suspend fun recordOtpLoginSuccess(
+        phoneE164: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        if (phoneE164.isBlank()) return
+        context.dataStore.edit { preferences ->
+            val root = runCatching {
+                JSONObject(preferences[OTP_COOLDOWN_MAP_KEY] ?: "{}")
+            }.getOrElse { JSONObject() }
+
+            val prevRecord = parseCooldownRecord(root.optJSONObject(phoneE164))
+            val next = OtpCooldownPolicy.recordAfterSuccessfulLogin(prevRecord, nowMillis)
+            root.put(phoneE164, serializeCooldownRecord(next))
+            preferences[OTP_COOLDOWN_MAP_KEY] = root.toString()
+        }
     }
 
     suspend fun recordOtpServerThrottle(
@@ -172,28 +192,10 @@ class SettingsManager(private val context: Context) {
                 JSONObject(preferences[OTP_COOLDOWN_MAP_KEY] ?: "{}")
             }.getOrElse { JSONObject() }
 
-            val next = OtpCooldownPolicy.recordAfterServerThrottle(nowMillis)
-            root.put(
-                phoneE164,
-                JSONObject().apply {
-                    put("attempts", next.attempts)
-                    put("lastSentAtMillis", next.lastSentAtMillis)
-                    put("nextAllowedAtMillis", next.nextAllowedAtMillis)
-                }
-            )
+            val prevRecord = parseCooldownRecord(root.optJSONObject(phoneE164))
+            val next = OtpCooldownPolicy.recordAfterServerThrottle(prevRecord, nowMillis)
+            root.put(phoneE164, serializeCooldownRecord(next))
             preferences[OTP_COOLDOWN_MAP_KEY] = root.toString()
-        }
-    }
-
-    suspend fun clearOtpCooldown(phoneE164: String) {
-        if (phoneE164.isBlank()) return
-        context.dataStore.edit { preferences ->
-            val raw = preferences[OTP_COOLDOWN_MAP_KEY] ?: return@edit
-            val root = runCatching { JSONObject(raw) }.getOrNull() ?: return@edit
-            if (root.has(phoneE164)) {
-                root.remove(phoneE164)
-                preferences[OTP_COOLDOWN_MAP_KEY] = root.toString()
-            }
         }
     }
 }

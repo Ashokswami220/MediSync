@@ -107,9 +107,14 @@ class AuthViewModel(
         }
         viewModelScope.launch {
             val record = settingsManager.getOtpCooldownRecord(e164)
-            val remaining = OtpCooldownPolicy.remainingSeconds(record, System.currentTimeMillis())
-            if (remaining > 0L) {
-                _authState.value = AuthState.Error(OtpCooldownPolicy.buildCooldownMessage(remaining))
+            val active = OtpCooldownPolicy.activeCooldown(record, System.currentTimeMillis())
+            if (active.remainingSeconds > 0L) {
+                _authState.value = AuthState.Error(
+                    OtpCooldownPolicy.buildCooldownMessage(
+                        remainingSeconds = active.remainingSeconds,
+                        isLoginLimit = active.isLoginLimit
+                    )
+                )
                 return@launch
             }
             resendToken = null
@@ -127,11 +132,18 @@ class AuthViewModel(
         }
         viewModelScope.launch {
             val record = settingsManager.getOtpCooldownRecord(session.phoneE164)
-            val remaining = OtpCooldownPolicy.remainingSeconds(record, System.currentTimeMillis())
-            if (remaining > 0L) {
-                _otpSession.value = _otpSession.value?.copy(resendSecondsLeft = remaining.toInt())
-                startResendCountdown(remaining.toInt())
-                _authState.value = AuthState.Error(OtpCooldownPolicy.buildCooldownMessage(remaining))
+            val active = OtpCooldownPolicy.activeCooldown(record, System.currentTimeMillis())
+            if (active.remainingSeconds > 0L) {
+                _otpSession.value = _otpSession.value?.copy(
+                    resendSecondsLeft = active.remainingSeconds.toInt()
+                )
+                startResendCountdown(active.remainingSeconds.toInt())
+                _authState.value = AuthState.Error(
+                    OtpCooldownPolicy.buildCooldownMessage(
+                        remainingSeconds = active.remainingSeconds,
+                        isLoginLimit = active.isLoginLimit
+                    )
+                )
                 return@launch
             }
             startPhoneVerification(activity, session.phoneE164, token = resendToken)
@@ -240,7 +252,7 @@ class AuthViewModel(
                 verificationJob?.cancel()
                 resendTimerJob?.cancel()
                 FirestoreIdGenerator.userDocId(user.phoneNumber.orEmpty())?.let { phoneId ->
-                    settingsManager.clearOtpCooldown(phoneId)
+                    settingsManager.recordOtpLoginSuccess(phoneId)
                 }
                 handleAuthenticatedUser(user, fromInitialCheck = false)
             } else {

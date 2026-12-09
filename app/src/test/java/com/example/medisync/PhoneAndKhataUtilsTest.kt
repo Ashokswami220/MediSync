@@ -5,8 +5,11 @@ import com.example.medisync.model.AppConfig
 import com.example.medisync.model.KhataEntryType
 import com.example.medisync.ui.components.FiveFivePhoneVisualTransformation
 import com.example.medisync.utils.FirestoreIdGenerator
+import com.example.medisync.utils.NetworkUtils
 import com.example.medisync.utils.OtpCooldownPolicy
 import com.example.medisync.utils.PhoneNumberUtils
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import com.example.medisync.utils.WhatsAppHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -158,6 +161,60 @@ class PhoneAndKhataUtilsTest {
         assertEquals("3 min", OtpCooldownPolicy.formatDuration(180))
         assertEquals("2m 45s", OtpCooldownPolicy.formatDuration(165))
         assertTrue(OtpCooldownPolicy.buildCooldownMessage(180).contains("~3 min"))
+    }
+
+    @Test
+    fun otpCooldownPolicy_allows3FreeLoginsThenStarts30MinCooldownImmediatelyOn3rdLogin() {
+        val t0 = 1_700_000_000_000L
+
+        // Login #1: sends OTP (1m resend cooldown), then verifies -> resend cleared, 0s wait!
+        val sent1 = OtpCooldownPolicy.nextRecordAfterSend(null, t0)
+        assertEquals(60L, OtpCooldownPolicy.remainingSeconds(sent1, t0))
+        val login1 = OtpCooldownPolicy.recordAfterSuccessfulLogin(sent1, t0 + 5_000L)
+        assertEquals(1, login1.successfulLogins)
+        assertEquals(0L, OtpCooldownPolicy.remainingSeconds(login1, t0 + 6_000L))
+
+        // Login #2 immediately after logout: 0s wait after verifying too!
+        val sent2 = OtpCooldownPolicy.nextRecordAfterSend(login1, t0 + 10_000L)
+        assertEquals(1, sent2.attempts) // resend track started fresh
+        val login2 = OtpCooldownPolicy.recordAfterSuccessfulLogin(sent2, t0 + 15_000L)
+        assertEquals(2, login2.successfulLogins)
+        assertEquals(0L, OtpCooldownPolicy.remainingSeconds(login2, t0 + 16_000L))
+
+        // Login #3 immediately after logout: 30-min cooldown starts RIGHT AT login #3!
+        val sent3 = OtpCooldownPolicy.nextRecordAfterSend(login2, t0 + 20_000L)
+        val login3Time = t0 + 25_000L
+        val login3 = OtpCooldownPolicy.recordAfterSuccessfulLogin(sent3, login3Time)
+        assertEquals(3, login3.successfulLogins)
+
+        // Immediately at login3Time -> full 30 min (1800s) active
+        val activeAtLogin3 = OtpCooldownPolicy.activeCooldown(login3, login3Time)
+        assertTrue(activeAtLogin3.isLoginLimit)
+        assertEquals(1800L, activeAtLogin3.remainingSeconds)
+
+        // 10 minutes later (when user tries 4th login) -> 20 min (1200s) left, proving timer started on 3rd login!
+        val activeAfter10Min = OtpCooldownPolicy.activeCooldown(login3, login3Time + 600_000L)
+        assertTrue(activeAfter10Min.isLoginLimit)
+        assertEquals(1200L, activeAfter10Min.remainingSeconds)
+        assertTrue(
+            OtpCooldownPolicy.buildCooldownMessage(activeAfter10Min.remainingSeconds, isLoginLimit = true)
+                .contains("~20 min")
+        )
+
+        // 31 minutes later -> cooldown expired, user gets 3 fresh logins again
+        val afterCooldown = login3Time + 31 * 60_000L
+        assertEquals(0L, OtpCooldownPolicy.remainingSeconds(login3, afterCooldown))
+        val login4 = OtpCooldownPolicy.recordAfterSuccessfulLogin(login3, afterCooldown)
+        assertEquals(1, login4.successfulLogins)
+        assertEquals(0L, OtpCooldownPolicy.remainingSeconds(login4, afterCooldown))
+    }
+
+    @Test
+    fun networkUtils_identifiesNetworkErrorsAccurately() {
+        assertTrue(NetworkUtils.isNetworkError(UnknownHostException("Unable to resolve host")))
+        assertTrue(NetworkUtils.isNetworkError(RuntimeException("wrapper", SocketTimeoutException("timeout"))))
+        assertFalse(NetworkUtils.isNetworkError(IllegalArgumentException("corrupt pdf header")))
+        assertFalse(NetworkUtils.isNetworkError(null))
     }
 
     @Test

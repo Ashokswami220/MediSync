@@ -32,6 +32,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.ChevronLeft
@@ -41,7 +42,11 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -78,6 +83,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,6 +99,7 @@ import com.example.medisync.model.UserRole
 import com.example.medisync.repo.DocumentRepository
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.HapticHelper
+import com.example.medisync.utils.NetworkUtils
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import kotlinx.coroutines.delay
@@ -107,6 +114,10 @@ import java.net.URL
 import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.milliseconds
 import android.graphics.Color as AndroidColor
+
+private enum class ReportLoadError {
+    NONE, OFFLINE, CORRUPTED
+}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -131,6 +142,8 @@ fun ReportDetailScreen(
     var localPdfFile by remember { mutableStateOf<File?>(null) }
     var renderedPageUri by remember { mutableStateOf<String?>(null) }
     var isLoadingPdf by remember { mutableStateOf(false) }
+    var pdfError by remember(fileUrl) { mutableStateOf(ReportLoadError.NONE) }
+    var retryTrigger by remember { mutableIntStateOf(0) }
 
     var hasTrackedAnalytics by remember { mutableStateOf(false) }
     LaunchedEffect(fileUrl, profileState) {
@@ -152,29 +165,42 @@ fun ReportDetailScreen(
         }
     }
 
-    LaunchedEffect(fileUrl) {
+    LaunchedEffect(fileUrl, retryTrigger) {
         if (fileUrl.isEmpty()) return@LaunchedEffect
-
-        val timeoutJob = launch {
-            delay(5000.milliseconds)
-            withContext(Main) {
-                GlobalToastManager.showToast(
-                    message = "Taking longer than usual. Please wait...",
-                    icon = Icons.Default.Info
-                )
-            }
-        }
+        pdfError = ReportLoadError.NONE
 
         if (isPdf) {
+            val savedReportsDir = File(context.filesDir, "saved_reports").apply { mkdirs() }
+            val pdfFile = File(savedReportsDir, "report_${fileUrl.hashCode()}.pdf")
+            val isCachedLocally = pdfFile.exists() && pdfFile.length() > 0L
+
+            if (!isCachedLocally && !NetworkUtils.isNetworkAvailable(context)) {
+                isLoadingPdf = false
+                pdfError = ReportLoadError.OFFLINE
+                return@LaunchedEffect
+            }
+
+            val timeoutJob = if (!isCachedLocally) {
+                launch {
+                    delay(5000.milliseconds)
+                    withContext(Main) {
+                        if (isLoadingPdf && NetworkUtils.isNetworkAvailable(context)) {
+                            GlobalToastManager.showToast(
+                                message = "Taking longer than usual. Please wait...",
+                                icon = Icons.Default.Info
+                            )
+                        }
+                    }
+                }
+            } else null
+
             withContext(IO) {
                 try {
                     val safeUrl = if (fileUrl.startsWith("http://")) fileUrl.replace(
                         "http://", "https://"
                     ) else fileUrl
-                    val savedReportsDir = File(context.filesDir, "saved_reports").apply { mkdirs() }
-                    val pdfFile = File(savedReportsDir, "report_${fileUrl.hashCode()}.pdf")
 
-                    if (!pdfFile.exists()) {
+                    if (!isCachedLocally) {
                         isLoadingPdf = true
                         val request = okhttp3.Request.Builder()
                             .url(safeUrl)
@@ -218,11 +244,19 @@ fun ReportDetailScreen(
                     fileDescriptor.close()
                 } catch (e: Exception) {
                     e.printStackTrace()
+                    if (!isCachedLocally && pdfFile.exists()) {
+                        pdfFile.delete()
+                    }
+                    pdfError = if (!NetworkUtils.isNetworkAvailable(context) || NetworkUtils.isNetworkError(e)) {
+                        ReportLoadError.OFFLINE
+                    } else {
+                        ReportLoadError.CORRUPTED
+                    }
                 }
             }
             isLoadingPdf = false
+            timeoutJob?.cancel()
         }
-        timeoutJob.cancel()
     }
 
 
@@ -315,6 +349,24 @@ fun ReportDetailScreen(
                         polygons = LoadingIndicatorDefaults.IndeterminateIndicatorPolygons
                     )
                 }
+            } else if (isPdf && pdfError == ReportLoadError.OFFLINE) {
+                ReportOfflineState(
+                    onRetry = {
+                        HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                        retryTrigger++
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(colorScheme.background)
+                )
+            } else if (isPdf && pdfError == ReportLoadError.CORRUPTED) {
+                ReportCorruptedState(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(colorScheme.background)
+                )
             } else if (isPdf && localPdfFile != null) {
                 HorizontalPager(
                     state = pagerState,
@@ -332,6 +384,11 @@ fun ReportDetailScreen(
             } else {
                 ZoomableReportImage(
                     fileUrl = displayUrl,
+                    retryTrigger = retryTrigger,
+                    onRetry = {
+                        HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
+                        retryTrigger++
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -400,6 +457,8 @@ fun ReportDetailScreen(
                         } else {
                             ZoomableReportImage(
                                 fileUrl = displayUrl,
+                                retryTrigger = retryTrigger,
+                                onRetry = { retryTrigger++ },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
@@ -503,6 +562,14 @@ fun ReportDetailBottomControls(
                 onClick = {
                     HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
                     if (originalFileUrl.isNotEmpty()) {
+                        val hasCachedPdf = isPdf && localPdfFile != null && localPdfFile.exists()
+                        if (!hasCachedPdf && !NetworkUtils.isNetworkAvailable(context)) {
+                            GlobalToastManager.showToast(
+                                message = context.getString(R.string.no_internet_toast),
+                                icon = Icons.Default.WifiOff
+                            )
+                            return@IconButton
+                        }
                         GlobalToastManager.showToast(
                             message = "Preparing file for sharing...",
                             icon = Icons.Default.Share
@@ -563,10 +630,13 @@ fun ReportDetailBottomControls(
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
                                 context.startActivity(Intent.createChooser(intent, "Share Report"))
-                            } catch (_: Exception) {
+                            } catch (e: Exception) {
+                                val offline = !NetworkUtils.isNetworkAvailable(context) ||
+                                    NetworkUtils.isNetworkError(e)
                                 GlobalToastManager.showToast(
-                                    message = "Failed to prepare file",
-                                    icon = Icons.Default.ErrorOutline
+                                    message = if (offline) context.getString(R.string.no_internet_toast)
+                                    else "Failed to prepare file",
+                                    icon = if (offline) Icons.Default.WifiOff else Icons.Default.ErrorOutline
                                 )
                             }
                         }
@@ -588,6 +658,13 @@ fun ReportDetailBottomControls(
                 onClick = {
                     HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
                     if (originalFileUrl.isNotEmpty()) {
+                        if (!NetworkUtils.isNetworkAvailable(context)) {
+                            GlobalToastManager.showToast(
+                                message = context.getString(R.string.no_internet_toast),
+                                icon = Icons.Default.WifiOff
+                            )
+                            return@IconButton
+                        }
                         try {
                             val downloadManager = context.getSystemService(
                                 Context.DOWNLOAD_SERVICE
@@ -667,8 +744,11 @@ fun ReportDetailBottomControls(
 @Composable
 fun ZoomableReportImage(
     fileUrl: String,
+    retryTrigger: Int = 0,
+    onRetry: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var componentSize by remember { mutableStateOf(IntSize.Zero) }
@@ -722,8 +802,9 @@ fun ZoomableReportImage(
     ) {
         @OptIn(ExperimentalMaterial3ExpressiveApi::class)
         SubcomposeAsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
+            model = ImageRequest.Builder(context)
                 .data(fileUrl)
+                .setParameter("retry", retryTrigger)
                 .crossfade(true)
                 .build(),
             contentDescription = stringResource(R.string.report_document),
@@ -737,12 +818,14 @@ fun ZoomableReportImage(
                     translationY = offset.y
                 ),
             loading = {
-                LaunchedEffect(Unit) {
+                LaunchedEffect(retryTrigger) {
                     delay(5000.milliseconds)
-                    GlobalToastManager.showToast(
-                        message = "Taking longer than usual. Please wait...",
-                        icon = Icons.Default.Info
-                    )
+                    if (NetworkUtils.isNetworkAvailable(context)) {
+                        GlobalToastManager.showToast(
+                            message = "Taking longer than usual. Please wait...",
+                            icon = Icons.Default.Info
+                        )
+                    }
                 }
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     LoadingIndicator(
@@ -752,33 +835,115 @@ fun ZoomableReportImage(
                     )
                 }
             },
-            error = {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ErrorOutline,
-                        contentDescription = stringResource(R.string.error),
-                        modifier = Modifier.size(48.dp),
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+            error = { errorState ->
+                val isOffline = !NetworkUtils.isNetworkAvailable(context) ||
+                    NetworkUtils.isNetworkError(errorState.result.throwable)
+                if (isOffline) {
+                    ReportOfflineState(
+                        onRetry = onRetry,
+                        modifier = Modifier.fillMaxSize()
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        text = stringResource(R.string.document_is_missing_or_corrupt),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.please_contact_support),
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                } else {
+                    ReportCorruptedState(modifier = Modifier.fillMaxSize())
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun ReportOfflineState(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(colorScheme.secondary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.WifiOff,
+                contentDescription = stringResource(R.string.no_internet_title),
+                modifier = Modifier.size(34.dp),
+                tint = colorScheme.secondary
+            )
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = stringResource(R.string.no_internet_title),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.turn_on_internet_report_subtitle),
+            fontSize = 14.sp,
+            color = colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            lineHeight = 20.sp
+        )
+        Spacer(modifier = Modifier.height(20.dp))
+        Button(
+            onClick = onRetry,
+            shape = RoundedCornerShape(100.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = colorScheme.secondary)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = null,
+                tint = colorScheme.onSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.retry),
+                color = colorScheme.onSecondary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReportCorruptedState(
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.ErrorOutline,
+            contentDescription = stringResource(R.string.error),
+            modifier = Modifier.size(48.dp),
+            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = stringResource(R.string.document_is_missing_or_corrupt),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.please_contact_support),
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
 }

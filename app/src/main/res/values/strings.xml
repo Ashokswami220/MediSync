@@ -226,6 +226,12 @@
     <string name="login">Login</string>
     <string name="enter_information_multiline">Enter\ninformation</string>
 
+    <!-- Offline Report States -->
+    <string name="no_internet_title">No internet connection</string>
+    <string name="turn_on_internet_report_subtitle">Please turn on mobile data or Wi-Fi to load this report.</string>
+    <string name="retry">Retry</string>
+    <string name="no_internet_toast">No internet connection. Please turn on mobile data or Wi-Fi.</string>
+
     <!-- Phone OTP Auth -->
     <string name="verify_otp">Verify\nOTP</string>
     <string name="verify_otp_inline">Verify OTP</string>

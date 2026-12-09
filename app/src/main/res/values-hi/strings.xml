@@ -219,6 +219,12 @@
     <string name="login">लॉगिन</string>
     <string name="enter_information_multiline">जानकारी\nदर्ज करें</string>
 
+    <!-- Offline Report States -->
+    <string name="no_internet_title">इंटरनेट कनेक्शन नहीं है</string>
+    <string name="turn_on_internet_report_subtitle">इस रिपोर्ट को देखने के लिए कृपया मोबाइल डेटा या Wi-Fi चालू करें।</string>
+    <string name="retry">पुनः प्रयास करें</string>
+    <string name="no_internet_toast">इंटरनेट कनेक्शन नहीं है। कृपया मोबाइल डेटा या Wi-Fi चालू करें।</string>
+
     <!-- Phone OTP Auth -->
     <string name="verify_otp">OTP\nसत्यापित करें</string>
     <string name="verify_otp_inline">OTP सत्यापित करें</string>
