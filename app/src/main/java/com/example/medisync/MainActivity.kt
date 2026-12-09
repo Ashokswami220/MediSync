@@ -16,8 +16,12 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -127,13 +131,15 @@ class MainActivity : AppCompatActivity() {
                         )
 
                         val toastState by GlobalToastManager.toastState.collectAsState()
+                        val isKeyboardOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
                         CustomToast(
                             message = toastState.message,
                             isVisible = toastState.isVisible,
                             icon = toastState.icon,
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
-                                .padding(bottom = 105.dp),
+                                .imePadding()
+                                .padding(bottom = if (isKeyboardOpen) 16.dp else 105.dp),
                             onDismiss = { GlobalToastManager.dismissToast() }
                         )
                     }

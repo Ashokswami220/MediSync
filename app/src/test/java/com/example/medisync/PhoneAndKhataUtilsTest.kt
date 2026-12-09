@@ -5,6 +5,7 @@ import com.example.medisync.model.AppConfig
 import com.example.medisync.model.KhataEntryType
 import com.example.medisync.ui.components.FiveFivePhoneVisualTransformation
 import com.example.medisync.utils.FirestoreIdGenerator
+import com.example.medisync.utils.OtpCooldownPolicy
 import com.example.medisync.utils.PhoneNumberUtils
 import com.example.medisync.utils.WhatsAppHelper
 import org.junit.Assert.assertEquals
@@ -118,6 +119,45 @@ class PhoneAndKhataUtilsTest {
         assertTrue(AppConfig.isValidContactUrl("mailto:help@balajimedilab.in"))
         assertTrue(AppConfig.isValidContactUrl("tel:+919876543210"))
         assertFalse(AppConfig.isValidContactUrl("random-text"))
+    }
+
+    @Test
+    fun otpCooldownPolicy_escalates1m3m10m30mAndResetsAfterWindow() {
+        val t0 = 1_700_000_000_000L
+        val r1 = OtpCooldownPolicy.nextRecordAfterSend(null, t0)
+        assertEquals(1, r1.attempts)
+        assertEquals(60L, OtpCooldownPolicy.remainingSeconds(r1, t0))
+
+        val t1 = t0 + 61_000L
+        val r2 = OtpCooldownPolicy.nextRecordAfterSend(r1, t1)
+        assertEquals(2, r2.attempts)
+        assertEquals(180L, OtpCooldownPolicy.remainingSeconds(r2, t1))
+
+        val t2 = t1 + 181_000L
+        val r3 = OtpCooldownPolicy.nextRecordAfterSend(r2, t2)
+        assertEquals(3, r3.attempts)
+        assertEquals(600L, OtpCooldownPolicy.remainingSeconds(r3, t2))
+
+        val t3 = t2 + 601_000L
+        val r4 = OtpCooldownPolicy.nextRecordAfterSend(r3, t3)
+        assertEquals(4, r4.attempts)
+        assertEquals(1800L, OtpCooldownPolicy.remainingSeconds(r4, t3))
+
+        // 5th+ stays capped at 30 min
+        val t4 = t3 + 1801_000L
+        val r5 = OtpCooldownPolicy.nextRecordAfterSend(r4, t4)
+        assertEquals(1800L, OtpCooldownPolicy.remainingSeconds(r5, t4))
+
+        // After 2-hour reset window, starts fresh at 1 min
+        val tFresh = t4 + OtpCooldownPolicy.RESET_WINDOW_MILLIS + 1000L
+        val rFresh = OtpCooldownPolicy.nextRecordAfterSend(r5, tFresh)
+        assertEquals(1, rFresh.attempts)
+        assertEquals(60L, OtpCooldownPolicy.remainingSeconds(rFresh, tFresh))
+
+        assertEquals("45s", OtpCooldownPolicy.formatDuration(45))
+        assertEquals("3 min", OtpCooldownPolicy.formatDuration(180))
+        assertEquals("2m 45s", OtpCooldownPolicy.formatDuration(165))
+        assertTrue(OtpCooldownPolicy.buildCooldownMessage(180).contains("~3 min"))
     }
 
     @Test

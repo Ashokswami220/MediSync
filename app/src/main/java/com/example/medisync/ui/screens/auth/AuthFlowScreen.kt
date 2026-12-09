@@ -56,6 +56,7 @@ import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -107,6 +108,7 @@ import com.example.medisync.R
 import com.example.medisync.data.SettingsManager
 import com.example.medisync.ui.components.FiveFivePhoneVisualTransformation
 import com.example.medisync.utils.GlobalToastManager
+import com.example.medisync.utils.OtpCooldownPolicy
 import com.example.medisync.utils.PhoneNumberUtils
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
@@ -169,9 +171,12 @@ fun AuthFlowScreen(
             }
 
             is AuthState.Error -> {
+                val isRateLimit = state.message.contains("Try again in", ignoreCase = true) ||
+                    state.message.contains("Too many", ignoreCase = true)
                 GlobalToastManager.showToast(
                     message = state.message,
-                    icon = Icons.Default.Info
+                    icon = if (isRateLimit) Icons.Default.Timer else Icons.Default.Info,
+                    durationMillis = if (isRateLimit) 4500L else 3500L
                 )
                 viewModel.resetState()
             }
@@ -863,10 +868,13 @@ fun PhoneOtpLoginSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     if (session.resendSecondsLeft > 0) {
+                        val formattedWait = OtpCooldownPolicy.formatDuration(
+                            session.resendSecondsLeft.toLong()
+                        )
                         Text(
                             text = stringResource(
-                                R.string.resend_otp_in_seconds,
-                                session.resendSecondsLeft
+                                R.string.resend_otp_in_time,
+                                formattedWait
                             ),
                             fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

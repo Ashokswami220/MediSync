@@ -11,6 +11,7 @@ import com.example.medisync.repo.AuthRepository
 import com.example.medisync.repo.PhoneAuthEvent
 import com.example.medisync.repo.UserRepository
 import com.example.medisync.utils.FirestoreIdGenerator
+import com.example.medisync.utils.OtpCooldownPolicy
 import com.example.medisync.utils.PhoneNumberUtils
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.PhoneAuthCredential
@@ -104,14 +105,37 @@ class AuthViewModel(
             _authState.value = AuthState.Error("Please enter a valid 10-digit phone number")
             return
         }
-        resendToken = null
-        startPhoneVerification(activity, e164, token = null)
+        viewModelScope.launch {
+            val record = settingsManager.getOtpCooldownRecord(e164)
+            val remaining = OtpCooldownPolicy.remainingSeconds(record, System.currentTimeMillis())
+            if (remaining > 0L) {
+                _authState.value = AuthState.Error(OtpCooldownPolicy.buildCooldownMessage(remaining))
+                return@launch
+            }
+            resendToken = null
+            startPhoneVerification(activity, e164, token = null)
+        }
     }
 
     fun resendOtp(activity: Activity) {
         val session = _otpSession.value ?: return
-        if (session.resendSecondsLeft > 0) return
-        startPhoneVerification(activity, session.phoneE164, token = resendToken)
+        if (session.resendSecondsLeft > 0) {
+            _authState.value = AuthState.Error(
+                OtpCooldownPolicy.buildCooldownMessage(session.resendSecondsLeft.toLong())
+            )
+            return
+        }
+        viewModelScope.launch {
+            val record = settingsManager.getOtpCooldownRecord(session.phoneE164)
+            val remaining = OtpCooldownPolicy.remainingSeconds(record, System.currentTimeMillis())
+            if (remaining > 0L) {
+                _otpSession.value = _otpSession.value?.copy(resendSecondsLeft = remaining.toInt())
+                startResendCountdown(remaining.toInt())
+                _authState.value = AuthState.Error(OtpCooldownPolicy.buildCooldownMessage(remaining))
+                return@launch
+            }
+            startPhoneVerification(activity, session.phoneE164, token = resendToken)
+        }
     }
 
     private fun startPhoneVerification(
@@ -141,13 +165,14 @@ class AuthViewModel(
                         when (event) {
                             is PhoneAuthEvent.CodeSent -> {
                                 resendToken = event.resendToken
+                                val cooldownSec = settingsManager.recordOtpSent(phoneE164)
                                 _otpSession.value = OtpSession(
                                     phoneE164 = phoneE164,
                                     verificationId = event.verificationId,
-                                    resendSecondsLeft = 60
+                                    resendSecondsLeft = cooldownSec
                                 )
                                 _authState.value = AuthState.Idle
-                                startResendCountdown()
+                                startResendCountdown(cooldownSec)
                             }
 
                             is PhoneAuthEvent.VerificationCompleted -> {
@@ -156,7 +181,18 @@ class AuthViewModel(
 
                             is PhoneAuthEvent.VerificationFailed -> {
                                 Log.e("AuthViewModel", "Phone auth failed: ${event.message}")
-                                _authState.value = AuthState.Error(event.message)
+                                val isRateLimited = event.message.contains("Too many", ignoreCase = true) ||
+                                    event.message.contains("blocked", ignoreCase = true)
+                                if (isRateLimited) {
+                                    settingsManager.recordOtpServerThrottle(phoneE164)
+                                    _authState.value = AuthState.Error(
+                                        OtpCooldownPolicy.buildCooldownMessage(
+                                            OtpCooldownPolicy.MAX_COOLDOWN_SECONDS.toLong()
+                                        )
+                                    )
+                                } else {
+                                    _authState.value = AuthState.Error(event.message)
+                                }
                             }
                         }
                     }
@@ -166,10 +202,10 @@ class AuthViewModel(
         }
     }
 
-    private fun startResendCountdown() {
+    private fun startResendCountdown(initialSeconds: Int = 60) {
         resendTimerJob?.cancel()
         resendTimerJob = viewModelScope.launch {
-            var remaining = 60
+            var remaining = initialSeconds.coerceAtLeast(0)
             while (remaining > 0) {
                 delay(1000L)
                 remaining -= 1
@@ -203,6 +239,9 @@ class AuthViewModel(
             if (user != null) {
                 verificationJob?.cancel()
                 resendTimerJob?.cancel()
+                FirestoreIdGenerator.userDocId(user.phoneNumber.orEmpty())?.let { phoneId ->
+                    settingsManager.clearOtpCooldown(phoneId)
+                }
                 handleAuthenticatedUser(user, fromInitialCheck = false)
             } else {
                 _authState.value = AuthState.Error("Authentication failed. Please try again.")

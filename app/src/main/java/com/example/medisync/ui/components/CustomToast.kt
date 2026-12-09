@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -24,7 +26,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -39,12 +43,15 @@ fun CustomToast(
     durationMillis: Long = 4000L,
     onDismiss: () -> Unit
 ) {
-    LaunchedEffect(isVisible) {
+    LaunchedEffect(isVisible, message) {
         if (isVisible) {
             delay(durationMillis.milliseconds)
             onDismiss()
         }
     }
+
+    val shape = RoundedCornerShape(16.dp)
+    val colorScheme = MaterialTheme.colorScheme
 
     AnimatedVisibility(
         visible = isVisible,
@@ -54,26 +61,38 @@ fun CustomToast(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .clip(RoundedCornerShape(20))
-                .background(MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.95f))
-                .padding(horizontal = 24.dp, vertical = 14.dp)
+                .fillMaxWidth(0.92f)
+                .shadow(elevation = 10.dp, shape = shape)
+                .clip(shape)
+                .background(colorScheme.inverseSurface.copy(alpha = 0.96f))
+                .border(1.dp, colorScheme.inverseOnSurface.copy(alpha = 0.14f), shape)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.inverseOnSurface,
-                    modifier = Modifier.size(20.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(colorScheme.secondary.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = colorScheme.inverseOnSurface,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = message,
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    color = colorScheme.inverseOnSurface,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 15.sp
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 19.sp
                 )
             }
         }

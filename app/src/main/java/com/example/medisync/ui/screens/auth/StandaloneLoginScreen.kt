@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -100,9 +101,12 @@ fun StandaloneLoginScreen(
             }
 
             is AuthState.Error -> {
+                val isRateLimit = state.message.contains("Try again in", ignoreCase = true) ||
+                    state.message.contains("Too many", ignoreCase = true)
                 GlobalToastManager.showToast(
                     message = state.message,
-                    icon = Icons.Default.Info
+                    icon = if (isRateLimit) Icons.Default.Timer else Icons.Default.Info,
+                    durationMillis = if (isRateLimit) 4500L else 3500L
                 )
                 viewModel.resetState()
             }

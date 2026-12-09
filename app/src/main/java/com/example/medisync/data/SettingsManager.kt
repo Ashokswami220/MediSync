@@ -7,11 +7,14 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.medisync.utils.OtpCooldownPolicy
+import com.example.medisync.utils.OtpCooldownRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
@@ -29,6 +32,7 @@ class SettingsManager(private val context: Context) {
         val USER_ROLE_KEY = stringPreferencesKey("user_role")
         val LANGUAGE_KEY = stringPreferencesKey("app_language")
         val HAS_COMPLETED_PROFILE_KEY = booleanPreferencesKey("has_completed_profile")
+        val OTP_COOLDOWN_MAP_KEY = stringPreferencesKey("otp_cooldown_map_v1")
     }
 
     val hapticsFlow: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -104,6 +108,92 @@ class SettingsManager(private val context: Context) {
     suspend fun setHasCompletedProfile(completed: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[HAS_COMPLETED_PROFILE_KEY] = completed
+        }
+    }
+
+    suspend fun getOtpCooldownRecord(phoneE164: String): OtpCooldownRecord? {
+        if (phoneE164.isBlank()) return null
+        val raw = context.dataStore.data.first()[OTP_COOLDOWN_MAP_KEY] ?: return null
+        return try {
+            val root = JSONObject(raw)
+            val entry = root.optJSONObject(phoneE164) ?: return null
+            OtpCooldownRecord(
+                attempts = entry.optInt("attempts", 0),
+                lastSentAtMillis = entry.optLong("lastSentAtMillis", 0L),
+                nextAllowedAtMillis = entry.optLong("nextAllowedAtMillis", 0L)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun recordOtpSent(
+        phoneE164: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Int {
+        var cooldownSeconds = OtpCooldownPolicy.cooldownSecondsForAttempt(1)
+        context.dataStore.edit { preferences ->
+            val root = runCatching {
+                JSONObject(preferences[OTP_COOLDOWN_MAP_KEY] ?: "{}")
+            }.getOrElse { JSONObject() }
+
+            val prevObj = root.optJSONObject(phoneE164)
+            val prevRecord = prevObj?.let {
+                OtpCooldownRecord(
+                    attempts = it.optInt("attempts", 0),
+                    lastSentAtMillis = it.optLong("lastSentAtMillis", 0L),
+                    nextAllowedAtMillis = it.optLong("nextAllowedAtMillis", 0L)
+                )
+            }
+
+            val next = OtpCooldownPolicy.nextRecordAfterSend(prevRecord, nowMillis)
+            cooldownSeconds = OtpCooldownPolicy.cooldownSecondsForAttempt(next.attempts)
+
+            root.put(
+                phoneE164,
+                JSONObject().apply {
+                    put("attempts", next.attempts)
+                    put("lastSentAtMillis", next.lastSentAtMillis)
+                    put("nextAllowedAtMillis", next.nextAllowedAtMillis)
+                }
+            )
+            preferences[OTP_COOLDOWN_MAP_KEY] = root.toString()
+        }
+        return cooldownSeconds
+    }
+
+    suspend fun recordOtpServerThrottle(
+        phoneE164: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ) {
+        if (phoneE164.isBlank()) return
+        context.dataStore.edit { preferences ->
+            val root = runCatching {
+                JSONObject(preferences[OTP_COOLDOWN_MAP_KEY] ?: "{}")
+            }.getOrElse { JSONObject() }
+
+            val next = OtpCooldownPolicy.recordAfterServerThrottle(nowMillis)
+            root.put(
+                phoneE164,
+                JSONObject().apply {
+                    put("attempts", next.attempts)
+                    put("lastSentAtMillis", next.lastSentAtMillis)
+                    put("nextAllowedAtMillis", next.nextAllowedAtMillis)
+                }
+            )
+            preferences[OTP_COOLDOWN_MAP_KEY] = root.toString()
+        }
+    }
+
+    suspend fun clearOtpCooldown(phoneE164: String) {
+        if (phoneE164.isBlank()) return
+        context.dataStore.edit { preferences ->
+            val raw = preferences[OTP_COOLDOWN_MAP_KEY] ?: return@edit
+            val root = runCatching { JSONObject(raw) }.getOrNull() ?: return@edit
+            if (root.has(phoneE164)) {
+                root.remove(phoneE164)
+                preferences[OTP_COOLDOWN_MAP_KEY] = root.toString()
+            }
         }
     }
 }

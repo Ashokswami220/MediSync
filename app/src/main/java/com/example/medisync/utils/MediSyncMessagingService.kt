@@ -10,9 +10,12 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.example.medisync.AppVisibilityTracker
 import com.example.medisync.MainActivity
 import com.example.medisync.R
 import com.google.firebase.auth.FirebaseAuth
@@ -51,6 +54,17 @@ class MediSyncMessagingService : FirebaseMessagingService() {
                 "A new report '$it' has been uploaded for you."
             }
             ?: "A new report has been uploaded for you."
+
+        // Industry-standard foreground UX: suppress noisy OS status-bar notifications
+        // while the user is actively inside the app and announce cleanly via CustomToast.
+        if (AppVisibilityTracker.isForeground) {
+            GlobalToastManager.showToast(
+                message = body,
+                icon = Icons.Default.Description,
+                durationMillis = 4500L
+            )
+            return
+        }
 
         showNotification(title, body, remoteMessage.data["documentId"])
     }
