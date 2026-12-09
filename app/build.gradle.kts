@@ -75,7 +75,7 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     implementation(libs.kotlinx.coroutines.play.services)
     
-    // OkHttp for triggering webhook
+    // OkHttp for report downloads
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
     // AdMob

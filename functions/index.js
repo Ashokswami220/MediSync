@@ -1,0 +1,128 @@
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
+const { onDocumentCreated } = require("firebase-functions/v2/firestore");
+const { logger } = require("firebase-functions");
+
+initializeApp();
+
+const REGION = "asia-south1";
+const REPORTS_CHANNEL_ID = "medisync_reports";
+
+/**
+ * Automatically sends an FCM push notification to the patient whenever
+ * a new report document is created in `uploaded_documents/{docId}`.
+ *
+ * Colocated in `asia-south1` to match the Cloud Firestore database region.
+ */
+exports.notifyOnReportUploaded = onDocumentCreated(
+  {
+    document: "uploaded_documents/{docId}",
+    region: REGION,
+  },
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) {
+      logger.warn("notifyOnReportUploaded triggered with empty snapshot");
+      return;
+    }
+
+    const doc = snapshot.data();
+    const docId = event.params.docId;
+    const documentName = (doc.documentName || "Medical Report").trim();
+    const linkedUserUid = (doc.linkedUserUid || "").trim();
+    const linkedUserPhone = (doc.linkedUserPhone || "").trim();
+    const linkedMember = (doc.linkedMember || "").trim();
+
+    const candidateUserIds = [...new Set([linkedUserUid, linkedUserPhone].filter(Boolean))];
+    if (candidateUserIds.length === 0) {
+      logger.info("No linked user ID on uploaded document; skipping notification", { docId });
+      return;
+    }
+
+    const db = getFirestore();
+    let targetUserRef = null;
+    let userData = null;
+
+    for (const userId of candidateUserIds) {
+      const ref = db.collection("users").doc(userId);
+      const userSnap = await ref.get();
+      if (userSnap.exists) {
+        targetUserRef = ref;
+        userData = userSnap.data();
+        break;
+      }
+    }
+
+    if (!userData || !targetUserRef) {
+      logger.info("Target user profile not found; skipping notification", {
+        docId,
+        candidateUserIds,
+      });
+      return;
+    }
+
+    const fcmToken = (userData.fcmToken || "").trim();
+    if (!fcmToken) {
+      logger.info("Target user has no registered FCM token yet; skipping notification", {
+        docId,
+        userId: targetUserRef.id,
+      });
+      return;
+    }
+
+    const body = linkedMember
+      ? `A new report '${documentName}' has been uploaded for ${linkedMember}.`
+      : `A new report '${documentName}' has been uploaded for you.`;
+
+    const message = {
+      token: fcmToken,
+      notification: {
+        title: "New Report Uploaded",
+        body,
+      },
+      data: {
+        type: "REPORT_UPLOADED",
+        documentId: docId,
+        documentName,
+        linkedMember,
+        fileUrl: String(doc.fileUrl || ""),
+      },
+      android: {
+        priority: "high",
+        notification: {
+          channelId: REPORTS_CHANNEL_ID,
+          sound: "default",
+        },
+      },
+    };
+
+    try {
+      const messageId = await getMessaging().send(message);
+      logger.info("Report push notification sent", {
+        docId,
+        userId: targetUserRef.id,
+        messageId,
+      });
+    } catch (error) {
+      const code = error && error.code ? String(error.code) : "";
+      logger.error("Failed to send report push notification", {
+        docId,
+        userId: targetUserRef.id,
+        code,
+        error: error.message,
+      });
+
+      // Clean up expired/uninstalled FCM tokens automatically
+      if (
+        code === "messaging/registration-token-not-registered" ||
+        code === "messaging/invalid-registration-token"
+      ) {
+        await targetUserRef.update({ fcmToken: "" });
+        logger.info("Cleared stale FCM token on user profile", {
+          userId: targetUserRef.id,
+        });
+      }
+    }
+  }
+);

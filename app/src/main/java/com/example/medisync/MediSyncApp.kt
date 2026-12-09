@@ -3,6 +3,7 @@ package com.example.medisync
 import android.app.Application
 import com.cloudinary.android.MediaManager
 import com.example.medisync.di.appModule
+import com.example.medisync.utils.MediSyncMessagingService
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
@@ -26,6 +27,8 @@ class MediSyncApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+
+        MediSyncMessagingService.createNotificationChannel(this)
 
         startKoin {
             androidContext(this@MediSyncApp)

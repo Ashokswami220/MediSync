@@ -8,7 +8,9 @@ service cloud.firestore {
     }
 
     function verifiedPhone() {
-      return ('phone_number' in request.auth.token && request.auth.token.phone_number != null)
+      return (request.auth != null
+        && 'phone_number' in request.auth.token
+        && request.auth.token.phone_number != null)
         ? request.auth.token.phone_number
         : '';
     }
@@ -30,11 +32,17 @@ service cloud.firestore {
         && isAdminAtPhone(phoneId);
     }
 
+    // Accept both int 0 and float 0.0 (from Kotlin Double) safely
+    function isZeroNumber(val) {
+      return (val is int && val == 0) || (val is float && val == 0.0);
+    }
+
     function isZeroKhata(data) {
       return !('khata' in data) || data.khata == null || (
-        data.khata.get('currentBalance', 0) == 0 &&
-        data.khata.get('totalDebit', 0) == 0 &&
-        data.khata.get('totalCredit', 0) == 0
+        data.khata is map &&
+        isZeroNumber(data.khata.get('currentBalance', 0)) &&
+        isZeroNumber(data.khata.get('totalDebit', 0)) &&
+        isZeroNumber(data.khata.get('totalCredit', 0))
       );
     }
 
@@ -68,10 +76,11 @@ service cloud.firestore {
     // UPLOADED DOCUMENTS COLLECTION — Custom IDs like "919876543210_CBC_Report_20261209_002510_x7k"
     match /uploaded_documents/{docId} {
       // Users can read and delete documents linked to their verified phone ID
-      allow read, delete: if isAuthenticated() && verifiedPhone() != '' && (
-        resource.data.get('linkedUserUid', '') == verifiedPhone() ||
-        resource.data.get('linkedUserPhone', '') == verifiedPhone()
-      );
+      // (Split direct-field rules so Firestore statically allows whereEqualTo list queries)
+      allow read, delete: if isAuthenticated() && verifiedPhone() != ''
+        && resource.data.linkedUserUid == verifiedPhone();
+      allow read, delete: if isAuthenticated() && verifiedPhone() != ''
+        && resource.data.linkedUserPhone == verifiedPhone();
 
       // Admins have full read/write access
       allow read, write: if isAdmin();

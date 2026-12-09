@@ -175,14 +175,8 @@ object UploadManager : KoinComponent {
                                                     _uploadStatus.value.copy(
                                                         state = UploadState.SUCCESS
                                                     )
-                                                // Trigger Push Notification
-                                                val fcmToken = profile?.fcmToken
-                                                if (!fcmToken.isNullOrEmpty()) {
-                                                    NotificationService.triggerPushNotification(
-                                                        fcmToken, docName
-                                                    )
-                                                }
-
+                                                // Push notification is sent automatically by Firebase Cloud Function
+                                                // `notifyOnReportUploaded` when `uploaded_documents/{docId}` is created.
                                                 delay(4000L.milliseconds)
                                                 if (_uploadStatus.value.state == UploadState.SUCCESS) {
                                                     dismiss()

@@ -18,8 +18,8 @@ app/google-services.json
 # Firebase Functions
 functions/node_modules/
 functions/.env
-
-.vercel
+firebase-debug.log
+firebase-debug.*.log
 
 # Release Artifacts
 *.apk

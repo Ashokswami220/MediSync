@@ -101,8 +101,15 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
                     trySend(merged.values.sortedByDescending { it.uploadedAt })
                 }
 
-                val uidListener = firestore.collection("uploaded_documents")
-                    .whereIn("linkedUserUid", lookupIds)
+                val uidQuery = if (lookupIds.size == 1) {
+                    firestore.collection("uploaded_documents")
+                        .whereEqualTo("linkedUserUid", lookupIds.first())
+                } else {
+                    firestore.collection("uploaded_documents")
+                        .whereIn("linkedUserUid", lookupIds)
+                }
+
+                val uidListener = uidQuery
                     .addSnapshotListener { snapshot, error ->
                         if (error != null) {
                             close(error)
