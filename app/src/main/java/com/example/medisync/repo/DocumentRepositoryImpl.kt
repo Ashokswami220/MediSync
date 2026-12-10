@@ -1,21 +1,17 @@
 package com.example.medisync.repo
 
-import com.cloudinary.android.MediaManager.get
 import com.example.medisync.model.DocumentMetadata
 import com.example.medisync.utils.FirestoreIdGenerator
 import com.example.medisync.utils.PhoneNumberUtils
 import com.google.firebase.firestore.AggregateSource
-import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -165,19 +161,20 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
 
     override suspend fun clearDataForUsers(uids: List<String>): Result<Unit> {
         return try {
-            val batch = firestore.batch()
+            val refsToDelete = mutableListOf<com.google.firebase.firestore.DocumentReference>()
             for (uid in uids) {
                 val snapshot = firestore.collection("uploaded_documents")
                     .whereEqualTo("linkedUserUid", uid)
                     .get()
                     .await()
-                for (doc in snapshot.documents) {
-                    destroyFromCloudinary(doc)
-                    batch.delete(doc.reference)
-                }
+                refsToDelete.addAll(snapshot.documents.map { it.reference })
             }
-            batch.commit()
-                .await()
+            // Deleting from `uploaded_documents` triggers `cleanupCloudinaryOnReportDeleted` server-side
+            refsToDelete.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { batch.delete(it) }
+                batch.commit().await()
+            }
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
@@ -191,7 +188,7 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
                 .get()
                 .await()
             val linkedUid = doc.getString("linkedUserUid").orEmpty()
-            destroyFromCloudinary(doc)
+            // Deleting from `uploaded_documents` triggers `cleanupCloudinaryOnReportDeleted` server-side
             firestore.collection("uploaded_documents")
                 .document(docId)
                 .delete()
@@ -215,46 +212,6 @@ class DocumentRepositoryImpl(private val firestore: FirebaseFirestore) : Documen
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
-        }
-    }
-
-    private suspend fun destroyFromCloudinary(doc: DocumentSnapshot) {
-        var publicId = doc.getString("publicId")
-        var resourceType = doc.getString("resourceType") ?: "image"
-
-        if (publicId.isNullOrEmpty()) {
-            val fileUrl = doc.getString("fileUrl") ?: ""
-            if (fileUrl.isNotEmpty()) {
-                resourceType = if (fileUrl.contains("/raw/")) "raw" else "image"
-                val uploadIndex = fileUrl.indexOf("/upload/")
-                if (uploadIndex != -1) {
-                    val pathAfterUpload = fileUrl.substring(uploadIndex + 8)
-                    val slashIndex = pathAfterUpload.indexOf("/")
-                    if (slashIndex != -1) {
-                        val fullPath = pathAfterUpload.substring(slashIndex + 1)
-                        publicId = if (resourceType == "image") {
-                            val lastDot = fullPath.lastIndexOf(".")
-                            if (lastDot != -1) fullPath.substring(0, lastDot) else fullPath
-                        } else {
-                            fullPath
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!publicId.isNullOrEmpty()) {
-            try {
-                withContext(Dispatchers.IO) {
-                    get().cloudinary.uploader()
-                        .destroy(
-                            publicId,
-                            mapOf("resource_type" to resourceType)
-                        )
-                }
-            } catch (e: Throwable) {
-                e.printStackTrace()
-            }
         }
     }
 

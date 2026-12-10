@@ -27,8 +27,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "CLOUDINARY_CLOUD_NAME", "\"${localProperties.getProperty("CLOUDINARY_CLOUD_NAME", "")}\"")
-        buildConfigField("String", "CLOUDINARY_API_KEY", "\"${localProperties.getProperty("CLOUDINARY_API_KEY", "")}\"")
-        buildConfigField("String", "CLOUDINARY_API_SECRET", "\"${localProperties.getProperty("CLOUDINARY_API_SECRET", "")}\"")
     }
 
     buildTypes {
@@ -77,9 +75,6 @@ dependencies {
     
     // OkHttp for report downloads
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
-
-    // AdMob
-    implementation("com.google.android.gms:play-services-ads:23.0.0")
 
     // Cloudinary
     implementation("com.cloudinary:cloudinary-android:2.5.0")

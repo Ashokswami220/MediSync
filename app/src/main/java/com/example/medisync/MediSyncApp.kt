@@ -59,10 +59,11 @@ class MediSyncApp : Application(), ImageLoaderFactory {
             modules(appModule)
         }
 
+        // Only public cloud_name is needed on the client for unsigned uploads;
+        // report deletions are handled server-side via Firebase Cloud Functions.
         val config = mapOf(
             "cloud_name" to BuildConfig.CLOUDINARY_CLOUD_NAME,
-            "api_key" to BuildConfig.CLOUDINARY_API_KEY,
-            "api_secret" to BuildConfig.CLOUDINARY_API_SECRET
+            "secure" to true
         )
         MediaManager.init(this, config)
     }

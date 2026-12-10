@@ -105,9 +105,14 @@ class PhoneAndKhataUtilsTest {
         assertFalse(AppConfig.isValidHttpsUrl("https://invalid"))
         assertFalse(AppConfig.isValidHttpsUrl("https://bad url.com/test"))
 
-        val badConfig = AppConfig(privacyPolicyUrl = "not-a-url", termsOfServiceUrl = "")
+        val badConfig = AppConfig(
+            privacyPolicyUrl = "not-a-url",
+            termsOfServiceUrl = "",
+            shareAppUrl = AppConfig.LEGACY_SHARE_APP_URL
+        )
         assertEquals(AppConfig.DEFAULT_PRIVACY_POLICY_URL, badConfig.resolvedPrivacyPolicyUrl())
         assertEquals(AppConfig.DEFAULT_TERMS_OF_SERVICE_URL, badConfig.resolvedTermsOfServiceUrl())
+        assertEquals(AppConfig.DEFAULT_SHARE_APP_URL, badConfig.resolvedShareAppUrl())
 
         val customConfig = AppConfig(
             privacyPolicyUrl = "https://example.com/privacy",

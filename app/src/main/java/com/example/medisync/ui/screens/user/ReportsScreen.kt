@@ -57,9 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,13 +66,9 @@ import androidx.compose.ui.unit.sp
 import com.example.medisync.R
 import com.example.medisync.model.DocumentMetadata
 import com.example.medisync.repo.AuthRepository
-import com.example.medisync.ui.components.AdConfig.compactAdId
-import com.example.medisync.ui.components.AdConfig.richAdId
-import com.example.medisync.ui.components.CompactNativeAd
 import com.example.medisync.ui.components.CustomToast
 import com.example.medisync.ui.components.FoldedDocContainer
 import com.example.medisync.ui.components.NotLoggedInState
-import com.example.medisync.ui.components.RichNativeAd
 import com.example.medisync.ui.components.TopBar
 import com.example.medisync.ui.components.VertEmptyReportsState
 import com.example.medisync.utils.HapticHelper
@@ -254,19 +248,6 @@ fun UserReportsScreen(
                                             .height(250.dp)
                                             .padding(top = 48.dp),
                                         colorScheme = colorScheme
-                                    )
-                                    val containerSize = LocalWindowInfo.current.containerSize
-                                    val adHeight = with(LocalDensity.current) {
-                                        (containerSize.height * 0.35f).toDp()
-                                    }
-                                    RichNativeAd(
-                                        adUnitId = richAdId,
-                                        backgroundColor = colorScheme.surface,
-                                        textColor = colorScheme.onSurface,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(adHeight)
-                                            .padding(start = 16.dp, end = 16.dp, top = 16.dp)
                                     )
                                 }
                             } else {
@@ -457,10 +438,6 @@ fun ReportsList(
         groupFormatter.format(Date(doc.uploadedAt))
     }
 
-    val adFrequency = if (filteredDocuments.size > 12) 6 else 4
-
-    var reportIndex = 0
-
     for ((year, yearReports) in groupedReports) {
         // Section Header
         Row(
@@ -484,21 +461,7 @@ fun ReportsList(
             )
         }
 
-        if (reportIndex == 0) {
-            // Top Ad (placed right after the first header)
-            Spacer(modifier = Modifier.height(8.dp))
-            CompactNativeAd(
-                adUnitId = compactAdId,
-                backgroundColor = colorScheme.surface,
-                textColor = colorScheme.onSurface,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .border(1.dp, colorScheme.outlineVariant)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-        } else {
-            Spacer(modifier = Modifier.height(6.dp))
-        }
+        Spacer(modifier = Modifier.height(6.dp))
 
         // Minimal Double-Height Sharp Folded-Corner Document Cards (0dp rounded)
         for (report in yearReports) {
@@ -634,20 +597,6 @@ fun ReportsList(
                         }
                     }
                 }
-            }
-
-            reportIndex++
-            if (reportIndex % adFrequency == 0) {
-                Spacer(modifier = Modifier.height(6.dp))
-                CompactNativeAd(
-                    adUnitId = compactAdId,
-                    backgroundColor = colorScheme.surface,
-                    textColor = colorScheme.onSurface,
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .border(1.dp, colorScheme.outlineVariant)
-                )
-                Spacer(modifier = Modifier.height(6.dp))
             }
         }
         Spacer(modifier = Modifier.height(8.dp))

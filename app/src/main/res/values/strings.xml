@@ -4,8 +4,6 @@
     <string name="str_5417608170849053457">+91</string>
     <string name="app_preferences">APP PREFERENCES</string>
     <string name="about_us">About Us</string>
-    <string name="medisync_ad_badge" translatable="false">Ad</string>
-    <string name="medisync_sponsored_badge" translatable="false">Sponsored</string>
     <string name="add">Add</string>
     <string name="add_contact">Add Contact</string>
     <string name="add_member">Add Member</string>
@@ -265,7 +263,7 @@
     <string name="tap_plus_to_add_khata_customer">Tap + to add a customer from contacts or existing patients</string>
     <string name="add_khata_customer">Add Customer to Khata</string>
     <string name="new_customer_unified_hint">Pre-registers the user for both Khata &amp; medical reports</string>
-    <string name="select_existing_patient_hint">Start Khata for a user already in MediSync</string>
+    <string name="select_existing_patient_hint">Start Khata for a user already in BalaJi MediLab</string>
     <string name="add_customer">Add Customer</string>
     <string name="you_will_get">You Will Get</string>
     <string name="total_received">Total Received</string>
@@ -307,4 +305,6 @@
     <string name="already_in_khata">In Khata</string>
     <string name="add_selected_count">Add %1$d Contacts</string>
     <string name="add_selected_to_khata_count">Add %1$d to Khata</string>
+    <string name="share_app_message">View your lab reports and health records anytime with BalaJi MediLab! Download the app here:\n%1$s</string>
+    <string name="share_app_chooser_title">Share BalaJi MediLab</string>
 </resources>

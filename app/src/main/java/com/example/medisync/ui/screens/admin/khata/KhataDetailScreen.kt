@@ -69,6 +69,7 @@ import com.example.medisync.R
 import com.example.medisync.data.SettingsManager
 import com.example.medisync.model.KhataEntry
 import com.example.medisync.model.KhataEntryType
+import com.example.medisync.ui.screens.common.ConfigViewModel
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.HapticHelper
 import com.example.medisync.utils.PhoneNumberUtils
@@ -91,6 +92,9 @@ fun KhataDetailScreen(
     val settingsManager = koinInject<SettingsManager>()
     val currentLanguage by settingsManager.languageFlow.collectAsState(initial = "English")
     val isHindi = currentLanguage == "Hindi"
+    val configViewModel: ConfigViewModel = koinViewModel()
+    val appConfig by configViewModel.appConfig.collectAsState()
+    val shareAppUrl = appConfig.resolvedShareAppUrl()
 
     LaunchedEffect(userUid) {
         viewModel.loadCustomer(userUid)
@@ -341,7 +345,8 @@ fun KhataDetailScreen(
                                 val msg = WhatsAppHelper.buildReminderMessage(
                                     customerName = fullName,
                                     pendingAmount = balance,
-                                    isHindi = isHindi
+                                    isHindi = isHindi,
+                                    appUrl = shareAppUrl
                                 )
                                 WhatsAppHelper.openWhatsAppChat(context, phoneNumber, msg)
                             },
@@ -409,7 +414,8 @@ fun KhataDetailScreen(
                                         note = entry.note,
                                         paymentMode = entry.paymentMode,
                                         newBalance = khataSummary?.currentBalance ?: entry.balanceAfter,
-                                        isHindi = isHindi
+                                        isHindi = isHindi,
+                                        appUrl = shareAppUrl
                                     )
                                     WhatsAppHelper.openWhatsAppChat(context, phoneNumber, msg)
                                 }
@@ -442,7 +448,8 @@ fun KhataDetailScreen(
                                 note = savedEntry.note,
                                 paymentMode = savedEntry.paymentMode,
                                 newBalance = savedEntry.balanceAfter,
-                                isHindi = isHindi
+                                isHindi = isHindi,
+                                appUrl = shareAppUrl
                             )
                             WhatsAppHelper.openWhatsAppChat(context, phoneNumber, waMsg)
                         }

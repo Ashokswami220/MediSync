@@ -10,7 +10,7 @@
     <string name="appearance">दिखावट</string>
     <string name="back">पीछे</string>
     <string name="background">पृष्ठभूमि</string>
-    <string name="balajimedic">BalaJiMedic</string>
+    <string name="balajimedic">BalaJi MediLab</string>
     <string name="blood_pressure">रक्तचाप</string>
     <string name="blood_sugar">रक्त शर्करा</string>
     <string name="blood_type">रक्त प्रकार</string>
@@ -258,7 +258,7 @@
     <string name="tap_plus_to_add_khata_customer">कॉन्टैक्ट्स या मौजूदा मरीज़ से ग्राहक जोड़ने के लिए + दबाएं</string>
     <string name="add_khata_customer">खाते में ग्राहक जोड़ें</string>
     <string name="new_customer_unified_hint">खाता और मेडिकल रिपोर्ट दोनों के लिए प्रोफ़ाइल बनती है</string>
-    <string name="select_existing_patient_hint">MediSync में पहले से मौजूद ग्राहक के लिए खाता शुरू करें</string>
+    <string name="select_existing_patient_hint">BalaJi MediLab में पहले से मौजूद ग्राहक के लिए खाता शुरू करें</string>
     <string name="add_customer">ग्राहक जोड़ें</string>
     <string name="you_will_get">आपको लेना है</string>
     <string name="total_received">कुल प्राप्त</string>
@@ -300,4 +300,6 @@
     <string name="already_in_khata">खाते में है</string>
     <string name="add_selected_count">%1$d कॉन्टैक्ट्स जोड़ें</string>
     <string name="add_selected_to_khata_count">खाते में %1$d जोड़ें</string>
+    <string name="share_app_message">अपनी लैब रिपोर्ट्स और हेल्थ रिकॉर्ड कभी भी देखें — BalaJi MediLab ऐप डाउनलोड करें:\n%1$s</string>
+    <string name="share_app_chooser_title">BalaJi MediLab शेयर करें</string>
 </resources>

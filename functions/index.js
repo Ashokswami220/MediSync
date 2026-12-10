@@ -2,13 +2,26 @@ const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { getFirestore } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
-const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const {
+  onDocumentCreated,
+  onDocumentDeleted,
+  onDocumentUpdated,
+} = require("firebase-functions/v2/firestore");
+const { defineSecret } = require("firebase-functions/params");
 const { logger } = require("firebase-functions");
+const {
+  extractCloudinaryAsset,
+  destroyCloudinaryAsset,
+} = require("./cloudinaryCleanup");
 
 initializeApp();
 
 const REGION = "asia-south1";
 const REPORTS_CHANNEL_ID = "medisync_reports";
+
+const cloudinaryCloudName = defineSecret("CLOUDINARY_CLOUD_NAME");
+const cloudinaryApiKey = defineSecret("CLOUDINARY_API_KEY");
+const cloudinaryApiSecret = defineSecret("CLOUDINARY_API_SECRET");
 
 /**
  * Automatically sends an FCM push notification to the patient whenever
@@ -182,6 +195,85 @@ exports.onDeletionRequestApproved = onDocumentUpdated(
       logger.error("Failed to delete Firebase Auth user on approved account request", {
         requestId,
         code,
+        error: error.message,
+      });
+    }
+  }
+);
+
+/**
+ * Automatically deletes the backing PDF/image from Cloudinary whenever a report
+ * document is deleted from `uploaded_documents/{docId}` (single delete, clear user data,
+ * approved deletion requests, or manual Firestore Console cleanup).
+ *
+ * Keeps `CLOUDINARY_API_SECRET` strictly server-side in Google Cloud Secret Manager
+ * instead of shipping it inside the Android APK.
+ */
+exports.cleanupCloudinaryOnReportDeleted = onDocumentDeleted(
+  {
+    document: "uploaded_documents/{docId}",
+    region: REGION,
+    secrets: [cloudinaryCloudName, cloudinaryApiKey, cloudinaryApiSecret],
+  },
+  async (event) => {
+    const snapshot = event.data;
+    if (!snapshot) {
+      logger.warn("cleanupCloudinaryOnReportDeleted triggered with empty snapshot");
+      return;
+    }
+
+    const docId = event.params.docId;
+    const doc = snapshot.data();
+    const { publicId, resourceType } = extractCloudinaryAsset(doc);
+
+    if (!publicId) {
+      logger.info("Deleted document has no Cloudinary publicId/fileUrl; skipping cleanup", {
+        docId,
+      });
+      return;
+    }
+
+    const cloudName = cloudinaryCloudName.value().trim();
+    const apiKey = cloudinaryApiKey.value().trim();
+    const apiSecret = cloudinaryApiSecret.value().trim();
+
+    if (!cloudName || !apiKey || !apiSecret) {
+      logger.error("Cloudinary secrets are not configured; cannot destroy deleted asset", {
+        docId,
+        publicId,
+      });
+      return;
+    }
+
+    try {
+      const result = await destroyCloudinaryAsset({
+        cloudName,
+        apiKey,
+        apiSecret,
+        publicId,
+        resourceType,
+      });
+      if (result.ok) {
+        logger.info("Cloudinary asset cleanup completed", {
+          docId,
+          publicId,
+          resourceType: result.type,
+          result: result.json.result || "unknown",
+        });
+      } else {
+        logger.error("Cloudinary destroy returned error status", {
+          docId,
+          publicId,
+          resourceType: result.type,
+          status: result.status,
+          error: result.json && result.json.error ? result.json.error.message : "unknown",
+        });
+      }
+    } catch (error) {
+      logger.error("Failed to destroy Cloudinary asset for deleted report", {
+        docId,
+        publicId,
+        resourceType,
         error: error.message,
       });
     }

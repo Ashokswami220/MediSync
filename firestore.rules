@@ -48,8 +48,10 @@ service cloud.firestore {
 
     // USERS COLLECTION — Custom Document ID = normalized E.164 phone number (e.g. "+919999900001")
     match /users/{userId} {
-      // Authenticated users can read profiles
-      allow read: if isAuthenticated();
+      // Only the verified phone owner or an admin can read a profile
+      // (blocks patients from reading or listing other patients' data)
+      allow get: if isPhoneOwner(userId) || isAdmin();
+      allow list: if isAdmin();
 
       // New self-registering user can create their own phone-keyed profile (non-ADMIN, zero Khata)
       allow create: if isPhoneOwner(userId)
@@ -112,8 +114,27 @@ service cloud.firestore {
     }
 
     // SYSTEM COLLECTION (system/stats)
-    match /system/{docId} {
-      allow read, write: if isAuthenticated();
+    match /system/stats {
+      // Admins have full access; authenticated patients can read & atomically
+      // increment report open counters (+1) only (no arbitrary writes or deletes)
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() || (
+        isAuthenticated()
+        && request.resource.data.keys().hasOnly(['reportsOpenedCount', 'reportsOpenedTodayCount', 'lastOpenedDate'])
+        && request.resource.data.reportsOpenedCount == 1
+        && request.resource.data.reportsOpenedTodayCount == 1
+        && request.resource.data.lastOpenedDate is string
+      );
+      allow update: if isAdmin() || (
+        isAuthenticated()
+        && request.resource.data.keys().hasOnly(['reportsOpenedCount', 'reportsOpenedTodayCount', 'lastOpenedDate'])
+        && request.resource.data.reportsOpenedCount == resource.data.get('reportsOpenedCount', 0) + 1
+        && request.resource.data.reportsOpenedTodayCount is int
+        && request.resource.data.reportsOpenedTodayCount >= 1
+        && request.resource.data.reportsOpenedTodayCount <= resource.data.get('reportsOpenedTodayCount', 0) + 1
+        && request.resource.data.lastOpenedDate is string
+      );
+      allow delete: if isAdmin();
     }
   }
 }

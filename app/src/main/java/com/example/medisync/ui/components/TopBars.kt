@@ -20,8 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,13 +54,14 @@ import com.google.firebase.auth.FirebaseAuth
 @Composable
 fun TopBar(
     modifier: Modifier = Modifier,
-    title: String = "BalaJiMedic",
+    title: String = "BalaJi MediLab",
     showName: Boolean = true,
     isSearchActive: Boolean = false,
     searchQuery: String = "",
     onSearchActiveChange: (Boolean) -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
     showSearchIcon: Boolean = true,
+    onShareClick: () -> Unit = {},
     selectedMember: String = "User",
     onMemberSelected: (String) -> Unit = {},
     members: List<String> = emptyList(),
@@ -174,21 +175,23 @@ fun TopBar(
 
                     extraActions()
 
-                    // Action button
+                    // Action button (Search or Share)
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.5f))
                             .clickable {
                                 HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
-                                if (showSearchIcon) onSearchActiveChange(true)
+                                if (showSearchIcon) onSearchActiveChange(true) else onShareClick()
                             }
                             .padding(10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (showSearchIcon) Icons.Default.Search else Icons.Default.Notifications,
-                            contentDescription = if (showSearchIcon) "Search" else "Notifications",
+                            imageVector = if (showSearchIcon) Icons.Default.Search else Icons.Default.Share,
+                            contentDescription = stringResource(
+                                if (showSearchIcon) R.string.search else R.string.share
+                            ),
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
                         )
@@ -210,7 +213,7 @@ fun TopBar(
 fun HomeTopBar(
     modifier: Modifier = Modifier,
     scrollFraction: Float = 0f,
-    onBellClick: () -> Unit = {},
+    onShareClick: () -> Unit = {},
     selectedMember: String = "User",
     onMemberSelected: (String) -> Unit = {},
     members: List<String> = emptyList(),
@@ -306,21 +309,21 @@ fun HomeTopBar(
                     )
                 }
 
-                // Bell
+                // Share
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.5f))
                         .clickable {
                             HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
-                            onBellClick()
+                            onShareClick()
                         }
                         .padding(10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = stringResource(R.string.notifications),
+                        imageVector = Icons.Default.Share,
+                        contentDescription = stringResource(R.string.share),
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )

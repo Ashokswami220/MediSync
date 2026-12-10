@@ -34,6 +34,7 @@ import com.example.medisync.ui.screens.common.ConfigViewModel
 import com.example.medisync.ui.screens.user.AnimatedSloganText
 import com.example.medisync.ui.screens.user.DoctorSection
 import com.example.medisync.ui.screens.user.PromotionCard
+import com.example.medisync.utils.AppShareHelper
 import org.koin.androidx.compose.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,7 +110,9 @@ fun AdminHomeScreen() {
         HomeTopBar(
             modifier = Modifier.align(Alignment.TopCenter),
             scrollFraction = scrollFraction,
-            onBellClick = { },
+            onShareClick = {
+                AppShareHelper.shareApp(context, appConfig.resolvedShareAppUrl())
+            },
             showMemberSwitcher = false
         )
 

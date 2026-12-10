@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.MedicalInformation
 import androidx.compose.material.icons.filled.MonitorHeart
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ColorScheme
@@ -68,13 +67,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -87,17 +84,15 @@ import androidx.core.net.toUri
 import coil.compose.AsyncImage
 import com.example.medisync.R
 import com.example.medisync.model.ContactModel
-import com.example.medisync.ui.components.AdConfig
 import com.example.medisync.ui.components.FoldedDocContainer
 import com.example.medisync.ui.components.HomeTopBar
 import com.example.medisync.ui.components.HorizEmptyReportsState
 import com.example.medisync.ui.components.NotLoggedInState
-import com.example.medisync.ui.components.RichNativeAd
 import com.example.medisync.ui.components.sheets.CallUsBottomSheet
 import com.example.medisync.ui.components.sheets.HealthStatBottomSheet
 import com.example.medisync.ui.components.sheets.HealthStatDetails
 import com.example.medisync.ui.screens.common.ConfigViewModel
-import com.example.medisync.utils.GlobalToastManager
+import com.example.medisync.utils.AppShareHelper
 import com.example.medisync.utils.HapticHelper
 import com.example.medisync.utils.HealthStatusHelper
 import com.google.firebase.auth.FirebaseAuth
@@ -207,11 +202,8 @@ fun UserHomeScreen(
         HomeTopBar(
             modifier = Modifier.align(Alignment.TopCenter),
             scrollFraction = scrollFraction,
-            onBellClick = {
-                GlobalToastManager.showToast(
-                    message = "No new notifications",
-                    icon = Icons.Default.Notifications
-                )
+            onShareClick = {
+                AppShareHelper.shareApp(context, appConfig.resolvedShareAppUrl())
             },
             selectedMember = selectedMember,
             onMemberSelected = onMemberSelected,
@@ -849,23 +841,6 @@ fun RecentReportsSection(
             }
         }
     }
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    val containerSize = LocalWindowInfo.current.containerSize
-    val adHeight = with(LocalDensity.current) {
-        (containerSize.height * 0.2f).toDp()
-    }
-
-    RichNativeAd(
-        adUnitId = AdConfig.richAdId,
-        backgroundColor = colorScheme.surface,
-        textColor = colorScheme.onSurface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(adHeight)
-            .border(1.dp, colorScheme.outlineVariant, RectangleShape)
-    )
 }
 
 

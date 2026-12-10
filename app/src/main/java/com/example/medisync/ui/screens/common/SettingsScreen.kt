@@ -63,13 +63,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -84,13 +81,12 @@ import com.example.medisync.model.DeletionRequestStatus
 import com.example.medisync.model.UserRole
 import com.example.medisync.repo.AuthRepository
 import com.example.medisync.repo.DeletionRequestRepository
-import com.example.medisync.ui.components.AdConfig.richAdId
-import com.example.medisync.ui.components.RichNativeAd
 import com.example.medisync.ui.components.TopBar
 import com.example.medisync.ui.components.UserAvatar
 import com.example.medisync.ui.components.sheets.AppearanceBottomSheet
 import com.example.medisync.ui.components.sheets.LanguageBottomSheet
 import com.example.medisync.ui.theme.LocalAppearance
+import com.example.medisync.utils.AppShareHelper
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.HapticHelper
 import com.example.medisync.utils.PhoneNumberUtils
@@ -199,7 +195,10 @@ fun SettingsScreen(
                 stringResource(R.string.profile)
             },
             showName = false,
-            showSearchIcon = false
+            showSearchIcon = false,
+            onShareClick = {
+                AppShareHelper.shareApp(context, appConfig.resolvedShareAppUrl())
+            }
         )
 
         Column(
@@ -227,25 +226,6 @@ fun SettingsScreen(
                 colorScheme = colorScheme,
                 context = context
             )
-
-            if (currentRole != UserRole.ADMIN) {
-                Spacer(modifier = Modifier.height(16.dp))
-
-                val containerSize = LocalWindowInfo.current.containerSize
-                val adHeight = with(LocalDensity.current) {
-                    (containerSize.height * 0.15f).toDp()
-                }
-
-                RichNativeAd(
-                    adUnitId = richAdId,
-                    backgroundColor = colorScheme.surface,
-                    textColor = colorScheme.onSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(adHeight)
-                        .border(1.dp, colorScheme.outlineVariant, RectangleShape)
-                )
-            }
 
             if (currentRole == UserRole.ADMIN) {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -904,17 +884,7 @@ fun SupportSection(
                     )
                     .clickable {
                         HapticHelper.trigger(context, HapticHelper.Type.LIGHT)
-                        val shareIntent = Intent().apply {
-                            action = Intent.ACTION_SEND
-                            putExtra(
-                                Intent.EXTRA_TEXT,
-                                "Check out MediSync! The smartest way to manage your health: $shareAppUrl"
-                            )
-                            type = "text/plain"
-                        }
-                        context.startActivity(
-                            Intent.createChooser(shareIntent, "Share MediSync via")
-                        )
+                        AppShareHelper.shareApp(context, shareAppUrl)
                     }
                     .padding(16.dp), contentAlignment = Alignment.Center
             ) {

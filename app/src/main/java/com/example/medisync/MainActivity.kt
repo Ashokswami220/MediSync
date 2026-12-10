@@ -44,7 +44,6 @@ import com.example.medisync.utils.HapticHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.inject
-import com.google.android.gms.ads.MobileAds
 
 class MainActivity : AppCompatActivity() {
     private val settingsManager: SettingsManager by inject()
@@ -60,9 +59,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
-        // Initialize AdMob
-        MobileAds.initialize(this) {}
 
         HapticHelper.init()
 

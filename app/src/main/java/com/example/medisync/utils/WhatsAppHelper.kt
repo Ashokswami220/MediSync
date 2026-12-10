@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
+import com.example.medisync.model.AppConfig
 import com.example.medisync.model.KhataEntryType
 import java.text.NumberFormat
 import java.util.Locale
@@ -32,7 +33,8 @@ object WhatsAppHelper {
         note: String,
         paymentMode: String,
         newBalance: Double,
-        isHindi: Boolean
+        isHindi: Boolean,
+        appUrl: String = AppConfig.DEFAULT_SHARE_APP_URL
     ): String {
         val formattedAmt = formatRupees(amount)
         val formattedBal = formatRupees(newBalance)
@@ -56,7 +58,7 @@ object WhatsAppHelper {
                 "Shree BalaJi Medical & Labs\n\n" +
                 "$actionLine$noteLine\n" +
                 "$balanceLine\n\n" +
-                "अपनी रिपोर्ट्स MediSync ऐप पर देखें:\nhttps://medisync-4c8c0.web.app"
+                "अपनी रिपोर्ट्स BalaJi MediLab ऐप पर देखें:\n$appUrl"
         } else {
             val actionLine = when (entryType) {
                 KhataEntryType.DEBIT -> "New Debt Entry: $formattedAmt"
@@ -75,14 +77,15 @@ object WhatsAppHelper {
                 "Shree BalaJi Medical & Labs\n\n" +
                 "$actionLine$noteLine\n" +
                 "$balanceLine\n\n" +
-                "View your reports on MediSync:\nhttps://medisync-4c8c0.web.app"
+                "View your reports on BalaJi MediLab:\n$appUrl"
         }
     }
 
     fun buildReminderMessage(
         customerName: String,
         pendingAmount: Double,
-        isHindi: Boolean
+        isHindi: Boolean,
+        appUrl: String = AppConfig.DEFAULT_SHARE_APP_URL
     ): String {
         val formattedAmt = formatRupees(pendingAmount)
         val cleanName = customerName.ifBlank { if (isHindi) "ग्राहक" else "Customer" }
@@ -91,12 +94,12 @@ object WhatsAppHelper {
             "नमस्ते $cleanName जी,\n" +
                 "Shree BalaJi Medical & Labs से विनम्र अनुस्मारक।\n\n" +
                 "आपकी कुल बकाया राशि: $formattedAmt है। कृपया सुविधा अनुसार भुगतान करें।\n\n" +
-                "धन्यवाद!\nhttps://medisync-4c8c0.web.app"
+                "धन्यवाद!\n$appUrl"
         } else {
             "Namaste $cleanName,\n" +
                 "Friendly reminder from Shree BalaJi Medical & Labs.\n\n" +
                 "Your current pending balance is $formattedAmt. Kindly settle at your convenience.\n\n" +
-                "Thank you!\nhttps://medisync-4c8c0.web.app"
+                "Thank you!\n$appUrl"
         }
     }
 
