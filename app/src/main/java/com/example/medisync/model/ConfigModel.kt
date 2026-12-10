@@ -52,7 +52,7 @@ data class AppConfig(
         const val DEFAULT_CONTACT_US_URL =
             "https://t.me/swamiashok220"
         const val DEFAULT_RATE_APP_URL =
-            "https://play.google.com/store/apps/details?id=com.balajimedilab.app"
+            "https://play.google.com/store/apps/details?id=com.pixxelight.balajimedilab"
         const val DEFAULT_SHARE_APP_URL =
             "https://balajimedilab.pixxelight.com"
         const val LEGACY_SHARE_APP_URL =

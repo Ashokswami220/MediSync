@@ -118,7 +118,7 @@ class PhoneAndKhataUtilsTest {
             privacyPolicyUrl = "https://example.com/privacy",
             termsOfServiceUrl = "https://example.com/terms",
             contactUsUrl = "mailto:support@balajimedilab.in",
-            rateAppUrl = "https://play.google.com/store/apps/details?id=com.balajimedilab.app",
+            rateAppUrl = "https://play.google.com/store/apps/details?id=com.pixxelight.balajimedilab",
             shareAppUrl = "https://balajimedilab.in/app"
         )
         assertEquals("https://example.com/privacy", customConfig.resolvedPrivacyPolicyUrl())

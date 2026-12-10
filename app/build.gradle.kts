@@ -18,7 +18,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.balajimedilab.app"
+        applicationId = "com.pixxelight.balajimedilab"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
