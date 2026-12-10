@@ -1,10 +1,15 @@
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "com.example.medisync",
-    "sha256_cert_fingerprints": [
-      "53:80:68:37:8B:DD:21:6F:8C:67:08:D6:09:9A:5D:5C:62:A3:73:9B:91:2B:F7:14:77:3C:7F:7F:8A:B8:EE:EF"
-    ]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.balajimedilab.app",
+      "sha256_cert_fingerprints": [
+        "53:80:68:37:8B:DD:21:6F:8C:67:08:D6:09:9A:5D:5C:62:A3:73:9B:91:2B:F7:14:77:3C:7F:7F:8A:B8:EE:EF",
+        "9F:F7:51:07:50:30:A4:88:62:06:9C:78:CD:4E:D8:D1:86:3D:04:BA:B2:29:35:DC:A9:42:DC:61:A5:43:D7:6A"
+      ]
+    }
   }
-}]
+]

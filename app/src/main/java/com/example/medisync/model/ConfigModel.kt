@@ -54,7 +54,7 @@ data class AppConfig(
         const val DEFAULT_RATE_APP_URL =
             "https://play.google.com/store/apps/details?id=com.balajimedilab.app"
         const val DEFAULT_SHARE_APP_URL =
-            "https://play.google.com/store/apps/details?id=com.balajimedilab.app"
+            "https://balajimedilab.pixxelight.com"
         const val LEGACY_SHARE_APP_URL =
             "https://medisync-4c8c0.web.app"
 
