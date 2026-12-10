@@ -45,6 +45,20 @@ class MediSyncMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(remoteMessage)
         createNotificationChannel(applicationContext)
 
+        // Ensure report notifications are only displayed to the intended logged-in patient
+        // (prevents an Admin or another user signed in on the same device from seeing them).
+        val currentPhone = FirebaseAuth.getInstance().currentUser?.phoneNumber.orEmpty()
+        val currentUserDocId = FirestoreIdGenerator.userDocId(currentPhone)
+        val targetUserUid = remoteMessage.data["targetUserUid"].orEmpty().trim()
+        if (currentUserDocId.isNullOrBlank()) {
+            Log.d(TAG, "Ignoring push notification while no user is signed in")
+            return
+        }
+        if (targetUserUid.isNotBlank() && targetUserUid != currentUserDocId) {
+            Log.d(TAG, "Ignoring push notification meant for $targetUserUid (active user: $currentUserDocId)")
+            return
+        }
+
         val title = remoteMessage.notification?.title
             ?: remoteMessage.data["title"]
             ?: "New Report Uploaded"

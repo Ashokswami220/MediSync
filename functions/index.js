@@ -13,6 +13,11 @@ const {
   extractCloudinaryAsset,
   destroyCloudinaryAsset,
 } = require("./cloudinaryCleanup");
+const {
+  deleteCollectionInBatches,
+  deleteLinkedDocuments,
+  deleteFirebaseAuthUser,
+} = require("./userCleanup");
 
 initializeApp();
 
@@ -76,6 +81,15 @@ exports.notifyOnReportUploaded = onDocumentCreated(
       return;
     }
 
+    // Never send patient report upload alerts to an ADMIN account
+    if (String(userData.role || "").toUpperCase() === "ADMIN") {
+      logger.info("Target account is ADMIN; skipping patient report notification", {
+        docId,
+        userId: targetUserRef.id,
+      });
+      return;
+    }
+
     const fcmToken = (userData.fcmToken || "").trim();
     if (!fcmToken) {
       logger.info("Target user has no registered FCM token yet; skipping notification", {
@@ -83,6 +97,34 @@ exports.notifyOnReportUploaded = onDocumentCreated(
         userId: targetUserRef.id,
       });
       return;
+    }
+
+    // Skip if the uploading Admin shares the exact same device FCM token (e.g., same phone testing)
+    const uploaderPhone = String(doc.uploaderPhone || "").trim();
+    if (uploaderPhone) {
+      if (uploaderPhone === targetUserRef.id) {
+        logger.info("Uploader matches target user; skipping self notification", { docId });
+        return;
+      }
+      try {
+        const uploaderSnap = await db.collection("users").doc(uploaderPhone).get();
+        const uploaderToken = uploaderSnap.exists
+          ? String((uploaderSnap.data() || {}).fcmToken || "").trim()
+          : "";
+        if (uploaderToken && uploaderToken === fcmToken) {
+          logger.info("Target user shares uploader device FCM token; skipping duplicate alert on admin device", {
+            docId,
+            targetUserId: targetUserRef.id,
+            uploaderPhone,
+          });
+          return;
+        }
+      } catch (err) {
+        logger.warn("Could not check uploader FCM token; continuing notification", {
+          docId,
+          error: err.message,
+        });
+      }
     }
 
     const body = linkedMember
@@ -100,6 +142,7 @@ exports.notifyOnReportUploaded = onDocumentCreated(
         documentId: docId,
         documentName,
         linkedMember,
+        targetUserUid: targetUserRef.id,
         fileUrl: String(doc.fileUrl || ""),
       },
       android: {
@@ -167,33 +210,93 @@ exports.onDeletionRequestApproved = onDocumentUpdated(
     const phone = (after.userPhone || after.userUid || "").trim();
 
     try {
-      if (authUid) {
-        await auth.deleteUser(authUid);
-        logger.info("Deleted Firebase Auth user via authUid", { requestId, authUid });
-        return;
-      }
+      await deleteFirebaseAuthUser({
+        auth,
+        authUid,
+        phone,
+        logger,
+        meta: { requestId },
+      });
+    } catch (error) {
+      const code = error && error.code ? String(error.code) : "";
+      logger.error("Failed to delete Firebase Auth user on approved account request", {
+        requestId,
+        code,
+        error: error.message,
+      });
+    }
+  }
+);
 
-      if (phone) {
-        const userRecord = await auth.getUserByPhoneNumber(phone);
-        await auth.deleteUser(userRecord.uid);
-        logger.info("Deleted Firebase Auth user via phone lookup", {
-          requestId,
-          uid: userRecord.uid,
-          phone,
+/**
+ * Whenever an admin deletes a user profile in `users/{userId}` (from Users List,
+ * User Detail, approved account deletion, or Firebase Console), automatically:
+ *  1. Deletes all subcollection docs under `users/{userId}/khata_entries` (no orphans)
+ *  2. Deletes any remaining `uploaded_documents` linked to the user (triggers Cloudinary cleanup)
+ *  3. Deletes the user's Firebase Authentication account so they cannot sign back in with old session
+ */
+exports.cleanupOnUserDeleted = onDocumentDeleted(
+  {
+    document: "users/{userId}",
+    region: REGION,
+  },
+  async (event) => {
+    const userId = event.params.userId;
+    const deletedUser = event.data ? event.data.data() : {};
+    const db = getFirestore();
+    const auth = getAuth();
+
+    const authUid = String((deletedUser && deletedUser.authUid) || "").trim();
+    const phone = String(
+      (deletedUser && deletedUser.phoneNumber) || (userId.startsWith("+") ? userId : "")
+    ).trim();
+
+    // 1. Delete any remaining khata_entries subcollection documents
+    try {
+      const khataRef = db.collection("users").doc(userId).collection("khata_entries");
+      const deletedEntries = await deleteCollectionInBatches(db, khataRef);
+      if (deletedEntries > 0) {
+        logger.info("Deleted orphaned khata_entries subcollection docs", {
+          userId,
+          deletedEntries,
         });
       }
     } catch (error) {
-      const code = error && error.code ? String(error.code) : "";
-      if (code === "auth/user-not-found") {
-        logger.info("Firebase Auth user already deleted or never signed in", {
-          requestId,
-          authUid,
-          phone,
+      logger.error("Failed to clean up khata_entries on user deletion", {
+        userId,
+        error: error.message,
+      });
+    }
+
+    // 2. Delete any remaining linked uploaded_documents (triggers Cloudinary cleanup)
+    try {
+      const deletedDocs = await deleteLinkedDocuments(db, userId, phone);
+      if (deletedDocs > 0) {
+        logger.info("Deleted remaining uploaded_documents for deleted user", {
+          userId,
+          deletedDocs,
         });
-        return;
       }
-      logger.error("Failed to delete Firebase Auth user on approved account request", {
-        requestId,
+    } catch (error) {
+      logger.error("Failed to clean up uploaded_documents on user deletion", {
+        userId,
+        error: error.message,
+      });
+    }
+
+    // 3. Delete Firebase Authentication account
+    try {
+      await deleteFirebaseAuthUser({
+        auth,
+        authUid,
+        phone,
+        logger,
+        meta: { userId },
+      });
+    } catch (error) {
+      const code = error && error.code ? String(error.code) : "";
+      logger.error("Failed to delete Firebase Auth user on admin user deletion", {
+        userId,
         code,
         error: error.message,
       });

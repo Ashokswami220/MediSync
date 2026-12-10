@@ -13,10 +13,12 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 class AuthRepositoryImpl(
@@ -118,6 +120,21 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun signOut() {
+        val currentPhone = auth.currentUser?.phoneNumber.orEmpty()
+        val userDocId = FirestoreIdGenerator.userDocId(currentPhone)
+        if (!userDocId.isNullOrBlank()) {
+            // Clear this device's FCM token before signing out so another user or Admin
+            // signing in on this phone does not receive the previous user's notifications.
+            withTimeoutOrNull(2000L) {
+                runCatching {
+                    FirebaseFirestore.getInstance()
+                        .collection("users")
+                        .document(userDocId)
+                        .update("fcmToken", "")
+                        .await()
+                }
+            }
+        }
         auth.signOut()
     }
 

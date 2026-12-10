@@ -172,13 +172,35 @@ class UserRepositoryImpl(
     }
 
     override suspend fun deleteUsers(uids: List<String>): Result<Unit> {
+        if (uids.isEmpty()) return Result.success(Unit)
         return try {
-            val batch = firestore.batch()
-            uids.forEach { uid ->
-                batch.delete(usersCollection.document(uid))
+            // Delete `khata_entries` subcollection documents first so no orphaned
+            // subcollection records remain under `users/{uid}` in Firestore.
+            // (Server-side `cleanupOnUserDeleted` Cloud Function also guarantees cleanup
+            // and removes the user's Firebase Authentication login.)
+            for (uid in uids) {
+                try {
+                    val entriesSnap = usersCollection.document(uid)
+                        .collection("khata_entries")
+                        .get()
+                        .await()
+                    entriesSnap.documents.chunked(400).forEach { chunk ->
+                        val subBatch = firestore.batch()
+                        chunk.forEach { subBatch.delete(it.reference) }
+                        subBatch.commit().await()
+                    }
+                } catch (_: Exception) {
+                    // Server-side `cleanupOnUserDeleted` will finish subcollection cleanup
+                }
             }
-            batch.commit()
-                .await()
+
+            uids.chunked(400).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { uid ->
+                    batch.delete(usersCollection.document(uid))
+                }
+                batch.commit().await()
+            }
 
             db.withTransaction {
                 userDao.deleteUsersByUids(uids)

@@ -144,22 +144,8 @@ class DeletionRequestRepositoryImpl(
                     return clearDocsResult
                 }
 
-                // Delete any khata_entries subcollection docs so no orphan records remain
-                try {
-                    val entriesSnap = firestore.collection("users")
-                        .document(uid)
-                        .collection("khata_entries")
-                        .get()
-                        .await()
-                    entriesSnap.documents.chunked(400).forEach { chunk ->
-                        val batch = firestore.batch()
-                        chunk.forEach { batch.delete(it.reference) }
-                        batch.commit().await()
-                    }
-                } catch (_: Exception) {
-                    // Best-effort subcollection cleanup
-                }
-
+                // Deletes `khata_entries` subcollection + user doc, and triggers
+                // `cleanupOnUserDeleted` to purge Firebase Auth and any orphan records
                 val deleteRes = userRepository.deleteUsers(listOf(uid))
                 if (deleteRes.isFailure) return deleteRes
             }
