@@ -17,6 +17,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,7 @@ class AuthViewModel(
 
     private var resendToken: PhoneAuthProvider.ForceResendingToken? = null
     private var verificationJob: Job? = null
+    private var signInJob: Job? = null
     private var resendTimerJob: Job? = null
 
     fun checkInitialAuthState() {
@@ -70,6 +72,7 @@ class AuthViewModel(
                     _authState.value = AuthState.LoggedOut
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 _authState.value = AuthState.Error(e.message ?: "Failed to check auth state")
             }
         }
@@ -81,6 +84,7 @@ class AuthViewModel(
 
     fun changePhoneNumber() {
         verificationJob?.cancel()
+        signInJob?.cancel()
         resendTimerJob?.cancel()
         resendToken = null
         _otpSession.value = null
@@ -89,6 +93,7 @@ class AuthViewModel(
 
     fun signOut() {
         verificationJob?.cancel()
+        signInJob?.cancel()
         resendTimerJob?.cancel()
         resendToken = null
         _otpSession.value = null
@@ -188,7 +193,9 @@ class AuthViewModel(
                             }
 
                             is PhoneAuthEvent.VerificationCompleted -> {
-                                signInWithPhoneCredential(event.credential)
+                                // Launch on an independent sibling coroutine so cancelling
+                                // `verificationJob` never cancels the active sign-in!
+                                launchSignIn(event.credential)
                             }
 
                             is PhoneAuthEvent.VerificationFailed -> {
@@ -239,7 +246,12 @@ class AuthViewModel(
         }
 
         val credential = authRepo.buildPhoneCredential(session.verificationId, cleanOtp)
-        viewModelScope.launch {
+        launchSignIn(credential)
+    }
+
+    private fun launchSignIn(credential: PhoneAuthCredential) {
+        if (signInJob?.isActive == true) return
+        signInJob = viewModelScope.launch {
             signInWithPhoneCredential(credential)
         }
     }
@@ -259,6 +271,7 @@ class AuthViewModel(
                 _authState.value = AuthState.Error("Authentication failed. Please try again.")
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e("AuthViewModel", "OTP sign-in failed", e)
             val msg = when {
                 e.message?.contains("invalid", ignoreCase = true) == true ->
@@ -341,6 +354,7 @@ class AuthViewModel(
             _otpSession.value = null
             _authState.value = AuthState.NeedsInfo
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             Log.e("AuthViewModel", "handleAuthenticatedUser failed", e)
             _authState.value = AuthState.Error(e.message ?: "Failed to read user data")
         }
@@ -410,6 +424,7 @@ class AuthViewModel(
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.e("MediSync", "completeProfile FAILED", e)
                 _authState.value = AuthState.Error(e.message ?: "Failed to complete profile")
             }
@@ -436,6 +451,7 @@ class AuthViewModel(
                     userRepo.updateUserProfile(phoneId, updates)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 Log.d("AuthViewModel", "Background device metadata sync skipped: ${e.localizedMessage}")
             }
         }

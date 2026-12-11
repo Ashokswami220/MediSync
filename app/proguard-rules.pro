@@ -1,42 +1,62 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.kts.
+# ==============================================================================
+# MediSync / BalaJi MediLab — Safe R8 Shrinking Configuration
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Uses R8 dead-code & resource shrinking (stripping ~9,900 unused Material icons
+# and unused SDK classes) with -dontobfuscate so class/field/method names stay
+# intact for Firestore reflection, Room, Koin DI, and Compose stability.
+# ==============================================================================
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-dontobfuscate
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod,Exceptions
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep Kotlin Metadata & Enums
+-keep class kotlin.Metadata { *; }
+-keepclassmembers enum * {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-
-# Keep Data Models for Firebase Firestore
+# Keep ALL App Models (Firestore toObject() reflection + @Exclude annotations)
 -keep class com.example.medisync.model.** { *; }
 
-# Keep Firebase / Google Play Services
+# Keep Room Database, Entities, DAOs, Converters, and generated _Impl classes
+-keep class com.example.medisync.data.local.room.** { *; }
+-keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+
+# Keep Koin DI & ViewModel constructors
+-keep class com.example.medisync.di.** { *; }
+-keep class * extends androidx.lifecycle.ViewModel { *; }
+-keep class org.koin.** { *; }
+
+# Keep Firebase (Auth, Firestore, FCM, Analytics) & Google Play Integrity
 -keep class com.google.firebase.** { *; }
 -keep class com.google.android.gms.** { *; }
+-keep class com.google.android.play.core.** { *; }
+-keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
+
+# Keep Cloudinary Android SDK & its internal upload/JobDispatcher reflection
+-keep class com.cloudinary.** { *; }
+-keep class com.facebook.imagepipeline.** { *; }
+-dontwarn com.cloudinary.**
+-dontwarn com.facebook.**
+
+# Keep Coil & Haze blur
+-keep class coil.** { *; }
+-keep class dev.chrisbanes.haze.** { *; }
 
 # Kotlin Coroutines
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+-keepclassmembers class kotlinx.coroutines.** {
+    volatile <fields>;
+}
 
-# Koin (Dependency Injection)
--keep class org.koin.** { *; }
-
-# Coil (Image loading)
--keep class coil.** { *; }
-
-# Cloudinary
--keep class com.cloudinary.** { *; }
-
+# OkHttp / Okio optional platform classes
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
