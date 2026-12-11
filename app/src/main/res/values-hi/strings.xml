@@ -236,6 +236,7 @@
     <string name="verify_and_continue">सत्यापित करें और जारी रखें</string>
     <string name="resend_otp_in_time">%1$s में OTP फिर भेजें</string>
     <string name="resend_otp">OTP फिर से भेजें</string>
+    <string name="otp_check_spam_hint">SMS नहीं मिला? अपने Messages का Spam फ़ोल्डर देखें।</string>
 
     <!-- Contacts Picker & Pre-registration -->
     <string name="pre_registered_badge_hint">इस आइकन वाले उपयोगकर्ता पूर्व-पंजीकृत हैं</string>

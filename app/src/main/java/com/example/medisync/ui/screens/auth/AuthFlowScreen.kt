@@ -110,6 +110,7 @@ import com.example.medisync.ui.components.FiveFivePhoneVisualTransformation
 import com.example.medisync.utils.GlobalToastManager
 import com.example.medisync.utils.OtpCooldownPolicy
 import com.example.medisync.utils.PhoneNumberUtils
+import com.example.medisync.utils.SmsUserConsentEffect
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -606,6 +607,17 @@ fun PhoneOtpLoginSheet(
         }
     }
 
+    // Fallback: Google Play Services SMS User Consent API (1-tap native sheet, zero SMS permissions)
+    SmsUserConsentEffect(
+        enabled = otpSession != null && !isLoading,
+        sessionKey = otpSession?.verificationId,
+        onOtpReceived = { code ->
+            otpCode = code
+            focusManager.clearFocus()
+            onVerifyOtp(code)
+        }
+    )
+
     // Pass otpSession directly as targetState with contentKey = { it != null } so exit animations
     // capture the non-null session snapshot cleanly and NEVER throw NullPointerException!
     AnimatedContent(
@@ -831,7 +843,17 @@ fun PhoneOtpLoginSheet(
                     enabled = !isLoading
                 )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = stringResource(R.string.otp_check_spam_hint),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Button(
                     onClick = {
