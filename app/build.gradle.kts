@@ -21,8 +21,8 @@ android {
         applicationId = "com.pixxelight.balajimedilab"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -70,7 +70,6 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.google.android.play:integrity:1.4.0")
-    implementation("com.google.android.gms:play-services-auth-api-phone:18.0.2")
     implementation("androidx.browser:browser:1.8.0")
     implementation(libs.kotlinx.coroutines.play.services)
     

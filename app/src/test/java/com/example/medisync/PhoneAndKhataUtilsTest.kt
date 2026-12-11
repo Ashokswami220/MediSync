@@ -10,7 +10,6 @@ import com.example.medisync.utils.JpegPageData
 import com.example.medisync.utils.NetworkUtils
 import com.example.medisync.utils.OtpCooldownPolicy
 import com.example.medisync.utils.PhoneNumberUtils
-import com.example.medisync.utils.SmsOtpConsentHelper
 import java.io.ByteArrayOutputStream
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -301,24 +300,5 @@ class PhoneAndKhataUtilsTest {
         assertTrue(hindiMsg.contains("₹500"))
         assertTrue(hindiMsg.contains("UPI"))
         assertTrue(hindiMsg.contains("हिसाब चुकता"))
-    }
-
-    @Test
-    fun smsOtpConsentHelper_extractsSixDigitOtpFromFirebaseMessages() {
-        assertEquals(
-            "011663",
-            SmsOtpConsentHelper.extractSixDigitOtp("011663 is your verification code.\nZSgxcp+GqS+")
-        )
-        assertEquals(
-            "791784",
-            SmsOtpConsentHelper.extractSixDigitOtp("791784 is your verification code for BalaJi MediLab.")
-        )
-        assertEquals(
-            "482910",
-            SmsOtpConsentHelper.extractSixDigitOtp("Your OTP is 482910. Valid for 5 minutes. Call 9876543210 for help.")
-        )
-        assertEquals(null, SmsOtpConsentHelper.extractSixDigitOtp("No code here 12345 or 1234567"))
-        assertEquals(null, SmsOtpConsentHelper.extractSixDigitOtp(""))
-        assertEquals(null, SmsOtpConsentHelper.extractSixDigitOtp(null))
     }
 }
