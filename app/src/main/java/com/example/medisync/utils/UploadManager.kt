@@ -238,8 +238,8 @@ object UploadManager : KoinComponent {
                         }
 
                         override fun onReschedule(requestId: String?, error: ErrorInfo?) {
-                            progressJob.cancel()
-                            tempFile.delete()
+                            // Keep tempFile intact so WorkManager's scheduled retry can read it.
+                            // Final cleanup happens in onSuccess / onError.
                         }
                     })
                     .dispatch(context)

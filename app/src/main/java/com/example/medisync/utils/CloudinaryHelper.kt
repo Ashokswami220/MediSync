@@ -89,7 +89,7 @@ object CloudinaryHelper {
                         }
 
                         override fun onReschedule(requestId: String?, error: ErrorInfo?) {
-                            tempFile.delete()
+                            // Keep tempFile intact so WorkManager's scheduled retry can read it.
                         }
                     })
                     .dispatch(context)

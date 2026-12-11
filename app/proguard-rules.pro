@@ -36,10 +36,20 @@
 -keep class com.google.android.play.core.** { *; }
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 
-# Keep Cloudinary Android SDK & its internal upload/JobDispatcher reflection
+# Keep Cloudinary Android SDK, its JSON parser, and WorkManager reflection
+# Note: cloudinary-android:2.5.0 pulls work-runtime:2.7.1 whose bundled ProGuard
+# rules omit `{ *; }` on InputMerger, causing R8 full mode to strip
+# OverwritingInputMerger.<init>() and fail every UploadJob before doWork() runs.
 -keep class com.cloudinary.** { *; }
+-keep class org.cloudinary.** { *; }
 -keep class com.facebook.imagepipeline.** { *; }
+-keep class * extends androidx.work.Worker { *; }
+-keep class * extends androidx.work.ListenableWorker { *; }
+-keep class * extends androidx.work.InputMerger { *; }
+-keep class androidx.work.WorkerParameters { *; }
+-keep class * implements androidx.startup.Initializer { *; }
 -dontwarn com.cloudinary.**
+-dontwarn org.cloudinary.**
 -dontwarn com.facebook.**
 
 # Keep Coil & Haze blur
