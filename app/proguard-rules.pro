@@ -42,7 +42,6 @@
 # OverwritingInputMerger.<init>() and fail every UploadJob before doWork() runs.
 -keep class com.cloudinary.** { *; }
 -keep class org.cloudinary.** { *; }
--keep class com.facebook.imagepipeline.** { *; }
 -keep class * extends androidx.work.Worker { *; }
 -keep class * extends androidx.work.ListenableWorker { *; }
 -keep class * extends androidx.work.InputMerger { *; }
@@ -50,7 +49,6 @@
 -keep class * implements androidx.startup.Initializer { *; }
 -dontwarn com.cloudinary.**
 -dontwarn org.cloudinary.**
--dontwarn com.facebook.**
 
 # Keep Coil & Haze blur
 -keep class coil.** { *; }

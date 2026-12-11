@@ -21,8 +21,8 @@ android {
         applicationId = "com.pixxelight.balajimedilab"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -76,8 +76,8 @@ dependencies {
     // OkHttp for report downloads
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Cloudinary
-    implementation("com.cloudinary:cloudinary-android:2.5.0")
+    // Cloudinary (core only — avoids unused Fresco/ExoPlayer/LiTr modules and 4KB-aligned Fresco .so libs)
+    implementation("com.cloudinary:cloudinary-android-core:2.5.0")
 
     // Coil
     implementation("io.coil-kt:coil-compose:2.6.0")
